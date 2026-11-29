@@ -1,0 +1,15 @@
+Package: luci-app-sms-manager
+Version: 1.0.9
+Depends: libc, modemmanager, luci-proto-modemmanager
+Source: feeds/base/luci-app-sms-manager
+SourceName: luci-app-sms-manager
+Section: luci
+SourceDateEpoch: 1770026551
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 30823
+Description: LuCI JS interface for the SMS via ModemManager. The user interface supports SMS / USSD Codes / AT Commands.
+Filename: luci-app-sms-manager_1.0.9_all.ipk
+Size: 31764
+SHA256sum: ee06c8d6ab9c8ef8a66ed37490eab14510e983c5d1f28c2174ee698bcca0036d
+
