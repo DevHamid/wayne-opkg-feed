@@ -48,7 +48,11 @@ jobs:
           df -h /
 
       - name: Install deps + zstd
-        run: sudo apt-get update && sudo apt-get install -y build-essential zstd ccache
+        # GNU coreutils provides 'install' (the SDK's host prereq check demands it).
+        # libncurses-dev + file + which satisfy the rest of the SDK host toolchain.
+        run: sudo apt-get update && sudo apt-get install -y \
+               build-essential ccache zstd file gawk wget \
+               libncurses-dev libzstd-dev coreutils
 
       - name: Download + unpack SDK
         working-directory: .
@@ -68,13 +72,18 @@ jobs:
           ln -sf "$(pwd)/pkgsrc/${{ matrix.pkg.subdir }}" "${SDK_DIR}/package/${{ matrix.pkg.subdir }}"
           echo "Linked ${{ matrix.pkg.subdir }} into SDK"
 
-      - name: defconfig (enable feeds the packages need)
+      - name: Update + install SDK feeds
         working-directory: .
         run: |
           cd "${SDK_DIR}"
           # luci packages build against feeds/luci; adguardhome needs feeds/packages golang
-          ./scripts/feeds update base packages luci 2>/dev/null || true
-          ./scripts/feeds install -a 2>/dev/null || true
+          ./scripts/feeds update base packages luci
+          ./scripts/feeds install base packages luci
+
+      - name: defconfig
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
           make defconfig
 
       - name: Compile ${{ matrix.pkg.name }}
