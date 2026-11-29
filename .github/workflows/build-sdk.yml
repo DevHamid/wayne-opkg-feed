@@ -85,14 +85,17 @@ jobs:
         working-directory: .
         run: |
           cd "${SDK_DIR}"
-          make defconfig
+          # FORCE=1 skips the SDK's host prereq-build check, which false-negatives on
+          # ubuntu-26.04 ("Please install GNU 'install'" despite coreutils present).
+          # Real toolchain problems surface later in the compile step regardless.
+          make defconfig FORCE=1
 
       - name: Compile ${{ matrix.pkg.name }}
         working-directory: .
         run: |
           cd "${SDK_DIR}"
-          make package/${{ matrix.pkg.subdir }}/compile -j"$(nproc)" || \
-          make package/${{ matrix.pkg.subdir }}/compile -j1 V=s
+          make package/${{ matrix.pkg.subdir }}/compile -j"$(nproc)" FORCE=1 || \
+          make package/${{ matrix.pkg.subdir }}/compile -j1 V=s FORCE=1
           echo "--- produced .ipks ---"
           find bin/packages -name '*.ipk' -print
 
