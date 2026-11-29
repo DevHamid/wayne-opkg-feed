@@ -48,11 +48,12 @@ jobs:
           df -h /
 
       - name: Install deps + zstd
-        # GNU coreutils provides 'install' (the SDK's host prereq check demands it).
-        # libncurses-dev + file + which satisfy the rest of the SDK host toolchain.
-        run: sudo apt-get update && sudo apt-get install -y \
-               build-essential ccache zstd file gawk wget \
-               libncurses-dev libzstd-dev coreutils
+        # GNU coreutils provides 'install' (the SDK's host prereq check demands it);
+        # libncurses-dev + file + gawk satisfy the rest of the SDK host toolchain.
+        # Plain 'run: |' block, no backslash continuations (those fold wrong in YAML).
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils
 
       - name: Download + unpack SDK
         working-directory: .
