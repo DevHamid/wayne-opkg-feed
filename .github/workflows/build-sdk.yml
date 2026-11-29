@@ -83,19 +83,25 @@ jobs:
 
       - name: defconfig
         working-directory: .
+        env:
+          # FORCE must be an *exported variable*, not a make argument: 'make defconfig
+          # FORCE=1' re-invokes make internally and the prereq-build check runs again on
+          # the sub-invocation where the argument isn't inherited. Exported env IS
+          # inherited, so the false-negative 'install' prereq on ubuntu-26.04 is skipped
+          # on every recursive invocation. Real toolchain problems still surface in compile.
+          FORCE: "1"
         run: |
           cd "${SDK_DIR}"
-          # FORCE=1 skips the SDK's host prereq-build check, which false-negatives on
-          # ubuntu-26.04 ("Please install GNU 'install'" despite coreutils present).
-          # Real toolchain problems surface later in the compile step regardless.
-          make defconfig FORCE=1
+          make defconfig
 
       - name: Compile ${{ matrix.pkg.name }}
         working-directory: .
+        env:
+          FORCE: "1"
         run: |
           cd "${SDK_DIR}"
-          make package/${{ matrix.pkg.subdir }}/compile -j"$(nproc)" FORCE=1 || \
-          make package/${{ matrix.pkg.subdir }}/compile -j1 V=s FORCE=1
+          make package/${{ matrix.pkg.subdir }}/compile -j"$(nproc)" || \
+          make package/${{ matrix.pkg.subdir }}/compile -j1 V=s
           echo "--- produced .ipks ---"
           find bin/packages -name '*.ipk' -print
 
