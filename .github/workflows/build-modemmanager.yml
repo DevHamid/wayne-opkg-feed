@@ -63,19 +63,27 @@ jobs:
           echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "SDK unpacked to ${SDK_DIR}"
 
-      - name: Update + install SDK feeds
+      - name: Update + install SDK feeds (+ modemmanager by name)
         working-directory: .
         run: |
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
           ./scripts/feeds install base packages
+          # modemmanager is NOT in the default install set; install it (and its
+          # deps) explicitly by name so it lands in package/feeds/packages/.
+          ./scripts/feeds install modemmanager
+          echo "--- package/feeds contents ---"
+          ls -la package/feeds/ 2>&1 || echo "no package/feeds"
+          ls -la package/feeds/packages/ 2>&1 | head -20 || true
 
       - name: Locate modemmanager package dir
         working-directory: .
         run: |
-          MM_PKG=$(find "${SDK_DIR}/package/feeds" -maxdepth 3 -type d -name modemmanager | head -1)
+          MM_PKG=$(find "${SDK_DIR}" -type d -name modemmanager -path '*modemmanager*' | grep -v '/pkg/' | head -1)
           if [ -z "${MM_PKG}" ]; then
-            echo "::error::modemmanager package dir not found in feeds"
+            echo "::error::modemmanager package dir not found anywhere under SDK"
+            echo "--- searching for any modemmanager Makefile ---"
+            find "${SDK_DIR}" -name 'Makefile' -path '*modemmanager*' 2>&1 | head
             exit 1
           fi
           echo "MM_PKG=${MM_PKG}" >> "$GITHUB_ENV"
