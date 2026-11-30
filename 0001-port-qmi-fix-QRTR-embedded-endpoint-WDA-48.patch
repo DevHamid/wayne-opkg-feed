@@ -1,0 +1,69 @@
+From: Wayne OpenWrt <actions@users.noreply.github.com>
+Subject: [PATCH] port/qmi: fix QRTR embedded-endpoint handling (IPA WDA error 48)
+
+Adapted from justinr1234 / MR !1452 (Harsh Sharma, Qualcomm):
+"port/qmi: add BAM-DMUX DPM support and fix QRTR WDA endpoint handling".
+
+Applied to ModemManager 1.22.0 (OpenWrt 24.10). This backport keeps only the
+two hunks the wayne sdm660 modem needs:
+
+  Hunk 1 (get_data_format_ready): some QRTR-based SoC modems return
+    InvalidArgument instead of MissingArgument when the endpoint TLV is
+    absent/present. Retry the GET_WDA_DATA_FORMAT step without the endpoint
+    TLV on InvalidArgument (mirrors the existing MissingArgument retry that
+    adds it).
+
+  Hunk 2 (internal_setup_data_format): for QRTR modems whose endpoint_type is
+    still UNDEFINED, default to EMBEDDED/0 before setting use_endpoint. This is
+    the exact endpoint (ctrl-ep-type=embedded, ctrl-ep-iface-number=0) that
+    opens successfully via qmicli --dpm-open-port on the wayne rmnet_ipa0 data
+    port, and matches what the internal DPM-open must bind so WDA Set-Data-Format
+    stops failing with QMI protocol error 48 InvalidArgument.
+
+Only the embedded/IPA path is backported; the BAM-DMUX additions in the upstream
+patch are not needed for this SoC and are omitted.
+
+Upstream-Status: Submitted [MR !1452]
+Signed-off-by: Wayne OpenWrt <actions@users.noreply.github.com>
+---
+ src/mm-port-qmi.c | 26 ++++++++++++++++++++++++--
+ 1 file changed, 24 insertions(+), 2 deletions(-)
+
+--- a/src/mm-port-qmi.c
++++ b/src/mm-port-qmi.c
+@@ -1694,6 +1694,17 @@ get_data_format_ready (QmiClientWda *client,
+             return;
+         }
+ 
++        /* Some QRTR-based SoC modems return InvalidArgument instead of
++         * MissingArgument when the endpoint TLV is absent. Retry without
++         * the endpoint TLV in that case. */
++        if (g_error_matches (error, QMI_PROTOCOL_ERROR, QMI_PROTOCOL_ERROR_INVALID_ARGUMENT) &&
++            ctx->use_endpoint) {
++            ctx->use_endpoint = FALSE;
++            /* retry same step without endpoint info */
++            internal_setup_data_format_context_step (task);
++            return;
++        }
++
+         /* otherwise, fatal */
+         g_task_return_error (task, g_steal_pointer (&error));
+         g_object_unref (task);
+@@ -2034,7 +2045,14 @@ internal_setup_data_format (MMPortQmi                      *self,
+     ctx->wda_dl_dap_requested = QMI_WDA_DATA_AGGREGATION_PROTOCOL_DISABLED;
+ 
+-    if (mm_port_get_subsys (MM_PORT (self)) == MM_PORT_SUBSYS_QRTR)
++    if (mm_port_get_subsys (MM_PORT (self)) == MM_PORT_SUBSYS_QRTR) {
++        /* For QRTR-based SoC modems with an unrecognized net driver, default
++         * to EMBEDDED/0. This is the standard endpoint type for integrated SoC
++         * modems and avoids InvalidArgument errors from modems that require the
++         * endpoint TLV in WDA requests (some firmware returns InvalidArgument
++         * instead of MissingArgument when the endpoint TLV is absent). */
++        if (self->priv->endpoint_type == QMI_DATA_ENDPOINT_TYPE_UNDEFINED) {
++            self->priv->endpoint_type = QMI_DATA_ENDPOINT_TYPE_EMBEDDED;
++            self->priv->endpoint_interface_number = 0;
++        }
+         ctx->use_endpoint = TRUE;
++    }
+ 
+     g_task_set_task_data (task, ctx, (GDestroyNotify) internal_setup_data_format_context_free);

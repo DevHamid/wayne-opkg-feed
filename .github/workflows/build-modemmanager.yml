@@ -1,0 +1,156 @@
+name: Build patched ModemManager (SDK)
+
+# Builds ModemManager 1.22.0 (the OpenWrt 24.10 packages-feed version) with the
+# wayne IPA/QRTR endpoint patch applied, so WDA Set-Data-Format stops failing
+# with QMI protocol error 48 InvalidArgument on the rmnet_ipa0 data port.
+#
+# Why: MM's qcom-soc plugin runs its internal DPM-open during port pairing with
+# a mismatched endpoint, so WDA errors 48. The backport (from justinr1234 /
+# MR !1452, Harsh Sharma/Qualcomm) defaults the QRTR endpoint to EMBEDDED/0 and
+# retries WDA without the endpoint TLV on InvalidArgument — the exact endpoint
+# that opens via qmicli on the wayne modem.
+#
+# The resulting modemmanager .ipk (PKG_RELEASE bumped to -21 so it is
+# distinguishable from the stock -20) is dropped into the prebuilt lane
+# (aarch64_generic/) and committed; index.yml regenerates Packages/Packages.gz
+# so assemble-2410.py can pull the patched build.
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Rebuild package index"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+env:
+  IMMORTALWRT_VER: 24.10.4
+  TARGET: armsr/armv8
+  SDK_FILE: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+  PKG_DIR: aarch64_generic
+  # Bump PKG_RELEASE so the patched .ipk is distinguishable from stock -20.
+  MM_RELEASE: "21"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: feed
+
+      - name: Free disk space (SDK + toolchain are large)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install deps + zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch
+
+      - name: Download + unpack SDK
+        working-directory: .
+        run: |
+          BASE="https://downloads.immortalwrt.org/releases/${IMMORTALWRT_VER}/targets/${TARGET}"
+          echo "Fetching ${SDK_FILE}"
+          curl -sSL -o sdk.tar.zst "${BASE}/${SDK_FILE}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "SDK unpacked to ${SDK_DIR}"
+
+      - name: Update + install SDK feeds
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          ./scripts/feeds update base packages
+          ./scripts/feeds install base packages
+
+      - name: Locate modemmanager package dir
+        working-directory: .
+        run: |
+          MM_PKG=$(find "${SDK_DIR}/package/feeds" -maxdepth 3 -type d -name modemmanager | head -1)
+          if [ -z "${MM_PKG}" ]; then
+            echo "::error::modemmanager package dir not found in feeds"
+            exit 1
+          fi
+          echo "MM_PKG=${MM_PKG}" >> "$GITHUB_ENV"
+          echo "Found modemmanager at ${MM_PKG}"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
+
+      - name: Apply wayne IPA/QRTR endpoint patch + bump release
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          mkdir -p "${MM_PKG}/patches"
+          cp feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch "${MM_PKG}/patches/"
+          # Verify the patch applies cleanly BEFORE compiling (fail fast, not after 40 min)
+          patch -d "${MM_PKG}" -p1 --dry-run < feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
+          patch -d "${MM_PKG}" -p1 < feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
+          # Bump PKG_RELEASE so the patched build is distinguishable
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${MM_RELEASE}/" "${MM_PKG}/Makefile"
+          echo "--- patched Makefile header ---"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
+          echo "--- applied patches ---"
+          cat "${MM_PKG}/patches"/*.patch | grep -E '^\+.*endpoint|^\+.*use_endpoint' | head
+
+      - name: defconfig (enable modemmanager + QMI + QRTR)
+        working-directory: .
+        env:
+          FORCE: "1"
+        run: |
+          cd "${SDK_DIR}"
+          # Seed config with modemmanager + the QMI/QRTR data-path options the wayne modem needs.
+          cat > .config <<EOF
+          CONFIG_TARGET_${TARGET%%/*}=y
+          CONFIG_TARGET_${TARGET%%/*}_${TARGET##*/}=y
+          CONFIG_PACKAGE_modemmanager=y
+          CONFIG_MODEMMANAGER_WITH_QMI=y
+          CONFIG_MODEMMANAGER_WITH_QRTR=y
+          EOF
+          make defconfig
+          echo "--- resolved modemmanager config ---"
+          grep -E 'CONFIG_PACKAGE_modemmanager|CONFIG_MODEMMANAGER_WITH' .config || true
+
+      - name: Compile modemmanager
+        working-directory: .
+        env:
+          FORCE: "1"
+        run: |
+          cd "${SDK_DIR}"
+          make package/modemmanager/compile -j"$(nproc)" || \
+          make package/modemmanager/compile -j1 V=s
+          echo "--- produced .ipks ---"
+          find bin/packages -name 'modemmanager*.ipk' -print
+
+      - name: Copy modemmanager .ipk into feed prebuilt lane
+        working-directory: .
+        run: |
+          mkdir -p feed/${PKG_DIR}
+          found=0
+          while IFS= read -r f; do
+            cp "$f" feed/${PKG_DIR}/
+            found=1
+            echo "copied $(basename "$f")"
+          done < <(find bin/packages -path "*${PKG_DIR}*" -name 'modemmanager*.ipk')
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No modemmanager .ipk produced"; exit 1
+          fi
+          ls -la feed/${PKG_DIR}/modemmanager*.ipk
+
+      - name: Commit .ipk (triggers index.yml regen)
+        working-directory: feed
+        run: |
+          git config user.name  "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ${PKG_DIR}/modemmanager*.ipk
+          if git diff --cached --quiet; then
+            echo "No new/changed modemmanager .ipk."
+          else
+            git commit -m "ci(sdk): build patched modemmanager (IPA/QRTR endpoint fix, WDA 48)"
+            git push
+          fi
