@@ -122,29 +122,36 @@ jobs:
       - name: Stage wayne IPA/QRTR endpoint patch + bump release
         working-directory: .
         env:
-          # Absolute path: the step cd's into SDK_DIR, so a relative 'feed/...'
-          # would resolve inside the SDK. GITHUB_WORKSPACE is the repo root and
-          # the checkout landed in <root>/feed.
-          PATCH_SRC: ${{ github.workspace }}/feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
+          MM_SRC_URL: https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/raw/1.22.0/src/mm-port-qmi.c
         run: |
           set -e
-          echo "PATCH_SRC=${PATCH_SRC}"
-          ls -la "${PATCH_SRC}"
           # Bump PKG_RELEASE so the patched build is distinguishable from stock -20.
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${MM_RELEASE}/" "${MM_PKG}/Makefile"
-          echo "--- patched Makefile header ---"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
-          # Stage the patch for the build's quilt to apply during the PREPARE
-          # step (which runs before the long compile, so a bad patch still fails
-          # fast). Do NOT pre-apply into the source tree — quilt would then
-          # double-apply and fail. NB: the MM source (mm-port-qmi.c) is NOT
-          # present yet — it is fetched during the build's download/extract
-          # phase — so we cannot dry-run against it here; the patch was already
-          # verified to apply cleanly to upstream ModemManager 1.22.0 (which is
-          # exactly what PKG_SOURCE_VERSION=1.22.0 pins).
+          # GENERATE the patch on the fly against the EXACT source the SDK
+          # checks out (git tag 1.22.0). A static offline patch is fragile:
+          # quilt showed Hunk#1 at offset -1 and Hunk#2 failing because the
+          # OpenWrt git-checkout source differs by a line from the blob the
+          # static patch targeted. Diffing pristine-vs-edited HERE (same tag
+          # the SDK uses) gives a zero-offset patch quilt applies cleanly.
+          # files/wayne-mm-ep-fix.py does exact string replacement (immune to
+          # line offsets); diff -u then emits the unified hunk.
+          WORK=$(mktemp -d)
+          mkdir -p "${WORK}/a/src" "${WORK}/b/src"
+          curl -sSL -o "${WORK}/a/src/mm-port-qmi.c" "${MM_SRC_URL}"
+          echo "pristine lines: $(wc -l < "${WORK}/a/src/mm-port-qmi.c")"
+          cp "${WORK}/a/src/mm-port-qmi.c" "${WORK}/b/src/mm-port-qmi.c"
+          python3 "${{ github.workspace }}/feed/files/wayne-mm-ep-fix.py" "${WORK}/b/src/mm-port-qmi.c"
+          ( cd "${WORK}" && diff -u a/src/mm-port-qmi.c b/src/mm-port-qmi.c || true ) > "${WORK}/wayne.patch"
+          if ! grep -q '^@@' "${WORK}/wayne.patch"; then
+            echo "::error::generated patch has no hunks - string anchors did not match pristine source"
+            exit 1
+          fi
           mkdir -p "${MM_PKG}/patches"
-          cp "${PATCH_SRC}" "${MM_PKG}/patches/"
-          echo "--- staged patches (quilt applies these during prepare) ---"
+          cp "${WORK}/wayne.patch" "${MM_PKG}/patches/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch"
+          echo "--- generated patch hunks ---"
+          grep -E '^@@' "${MM_PKG}/patches/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch"
+          echo "--- staged patches (quilt applies during prepare) ---"
           ls -la "${MM_PKG}/patches/"
 
       - name: defconfig (enable modemmanager + QMI + QRTR)
