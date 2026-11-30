@@ -34,7 +34,12 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pin to ubuntu-24.04, NOT ubuntu-latest. ubuntu-latest now resolves to
+    # 26.04, where the ImmortalWrt SDK's host-prereq check false-negatives on
+    # GNU 'install' and FORCE=1 no longer bypasses it (build-sdk.yml's last 5
+    # runs all failed here on 26.04). The 24.04 runner passes the check
+    # natively — it's what built the feed's existing .ipks.
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
 
     steps:
