@@ -90,21 +90,35 @@ jobs:
           echo "Found modemmanager at ${MM_PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
 
-      - name: Apply wayne IPA/QRTR endpoint patch + bump release
+      - name: Stage wayne IPA/QRTR endpoint patch + bump release
         working-directory: .
+        env:
+          # Absolute path: the step cd's into SDK_DIR, so a relative 'feed/...'
+          # would resolve inside the SDK. GITHUB_WORKSPACE is the repo root and
+          # the checkout landed in <root>/feed.
+          PATCH_SRC: ${{ github.workspace }}/feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
         run: |
-          cd "${SDK_DIR}"
-          mkdir -p "${MM_PKG}/patches"
-          cp feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch "${MM_PKG}/patches/"
-          # Verify the patch applies cleanly BEFORE compiling (fail fast, not after 40 min)
-          patch -d "${MM_PKG}" -p1 --dry-run < feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
-          patch -d "${MM_PKG}" -p1 < feed/0001-port-qmi-fix-QRTR-embedded-endpoint-WDA-48.patch
-          # Bump PKG_RELEASE so the patched build is distinguishable
+          set -e
+          echo "PATCH_SRC=${PATCH_SRC}"
+          ls -la "${PATCH_SRC}"
+          # Bump PKG_RELEASE so the patched build is distinguishable from stock -20.
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${MM_RELEASE}/" "${MM_PKG}/Makefile"
           echo "--- patched Makefile header ---"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
-          echo "--- applied patches ---"
-          cat "${MM_PKG}/patches"/*.patch | grep -E '^\+.*endpoint|^\+.*use_endpoint' | head
+          # Fail-fast: verify the patch applies to a scratch copy of the real
+          # source BEFORE the ~40-min compile. Do NOT apply into the package dir
+          # — OpenWrt's quilt applies patches/*.patch automatically during the
+          # prepare step, and a pre-applied patch would double-apply and fail.
+          TMP=$(mktemp -d)
+          mkdir -p "${TMP}/src"
+          cp "${MM_PKG}/src/mm-port-qmi.c" "${TMP}/src/mm-port-qmi.c"
+          patch -d "${TMP}" -p1 --dry-run < "${PATCH_SRC}"
+          echo "--- dry-run OK: patch applies cleanly to the SDK's MM source ---"
+          # Stage the patch for the build's quilt to apply (do NOT apply now).
+          mkdir -p "${MM_PKG}/patches"
+          cp "${PATCH_SRC}" "${MM_PKG}/patches/"
+          echo "--- staged patches ---"
+          ls -la "${MM_PKG}/patches/"
 
       - name: defconfig (enable modemmanager + QMI + QRTR)
         working-directory: .
