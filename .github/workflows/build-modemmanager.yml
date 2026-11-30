@@ -192,7 +192,7 @@ jobs:
             cp "$f" feed/${PKG_DIR}/
             found=1
             echo "copied $(basename "$f")"
-          done < <(find bin/packages -path "*${PKG_DIR}*" -name 'modemmanager*.ipk')
+          done < <(find "${SDK_DIR}/bin/packages" -path "*${PKG_DIR}*" -name 'modemmanager*.ipk')
           if [ "$found" -eq 0 ]; then
             echo "::error::No modemmanager .ipk produced"; exit 1
           fi
