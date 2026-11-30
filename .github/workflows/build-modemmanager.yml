@@ -105,19 +105,17 @@ jobs:
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${MM_RELEASE}/" "${MM_PKG}/Makefile"
           echo "--- patched Makefile header ---"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${MM_PKG}/Makefile"
-          # Fail-fast: verify the patch applies to a scratch copy of the real
-          # source BEFORE the ~40-min compile. Do NOT apply into the package dir
-          # — OpenWrt's quilt applies patches/*.patch automatically during the
-          # prepare step, and a pre-applied patch would double-apply and fail.
-          TMP=$(mktemp -d)
-          mkdir -p "${TMP}/src"
-          cp "${MM_PKG}/src/mm-port-qmi.c" "${TMP}/src/mm-port-qmi.c"
-          patch -d "${TMP}" -p1 --dry-run < "${PATCH_SRC}"
-          echo "--- dry-run OK: patch applies cleanly to the SDK's MM source ---"
-          # Stage the patch for the build's quilt to apply (do NOT apply now).
+          # Stage the patch for the build's quilt to apply during the PREPARE
+          # step (which runs before the long compile, so a bad patch still fails
+          # fast). Do NOT pre-apply into the source tree — quilt would then
+          # double-apply and fail. NB: the MM source (mm-port-qmi.c) is NOT
+          # present yet — it is fetched during the build's download/extract
+          # phase — so we cannot dry-run against it here; the patch was already
+          # verified to apply cleanly to upstream ModemManager 1.22.0 (which is
+          # exactly what PKG_SOURCE_VERSION=1.22.0 pins).
           mkdir -p "${MM_PKG}/patches"
           cp "${PATCH_SRC}" "${MM_PKG}/patches/"
-          echo "--- staged patches ---"
+          echo "--- staged patches (quilt applies these during prepare) ---"
           ls -la "${MM_PKG}/patches/"
 
       - name: defconfig (enable modemmanager + QMI + QRTR)
