@@ -81,6 +81,30 @@ jobs:
           ls -la package/feeds/ 2>&1 || echo "no package/feeds"
           ls -la package/feeds/packages/ 2>&1 | head -20 || true
 
+      - name: Pin libffi to working openwrt-24.10 Makefile
+        working-directory: .
+        run: |
+          set -e
+          # The SDK's feeds/packages libffi Makefile is a mismatched/broken
+          # variant: its Build/InstallDev does an out-of-tree glob copy
+          # 'libffi-3.4.7/<triplet>*/fficonfig.h' that never matches (libffi
+          # builds in-tree, so the header is at libffi-3.4.7/fficonfig.h),
+          # failing with "cp: cannot stat ... fficonfig.h: No such file".
+          # libffi is a hard dep of MM (via glib2). Overwrite it with the
+          # known-good openwrt-24.10 branch Makefile, which has no such glob
+          # and copies usr/include/*.h normally.
+          LIBFFI_MK="feeds/packages/libs/libffi/Makefile"
+          cd "${SDK_DIR}"
+          echo "--- SDK libffi Makefile BEFORE (fficonfig refs) ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none)"
+          echo "PKG lines before:"; grep -E '^PKG_VERSION|^PKG_RELEASE' "${LIBFFI_MK}" || true
+          curl -sSL -o "${LIBFFI_MK}" \
+            "https://raw.githubusercontent.com/openwrt/packages/openwrt-24.10/libs/libffi/Makefile"
+          echo "--- SDK libffi Makefile AFTER (fficonfig refs) ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none - good)"
+          echo "PKG lines after:"; grep -E '^PKG_VERSION|^PKG_RELEASE' "${LIBFFI_MK}"
+          wc -l "${LIBFFI_MK}"
+
       - name: Locate modemmanager package dir
         working-directory: .
         run: |
