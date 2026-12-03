@@ -23,8 +23,8 @@ env:
   TARGET: armsr/armv8
   SDK_FILE: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
   PKG_DIR: aarch64_generic
-  # Distinguish the new source changes from the previous patched -21.
-  MM_RELEASE: "22"
+  # Distinguish the new source changes from the previous patched -22.
+  MM_RELEASE: "23"
 
 jobs:
   build:
@@ -132,6 +132,7 @@ jobs:
                    "${WORK}/a/src/kerneldevice" "${WORK}/b/src/kerneldevice"
           for rel in \
             src/mm-port-qmi.c \
+            src/mm-bearer-qmi.c \
             src/mm-modem-helpers-qmi.c \
             src/kerneldevice/mm-kernel-device-generic.c \
             src/plugins/qcom-soc/mm-broadband-modem-qmi-qcom-soc.c; do
@@ -140,9 +141,18 @@ jobs:
             cp "${WORK}/a/${rel}" "${WORK}/b/${rel}"
           done
           python3 "${{ github.workspace }}/feed/files/wayne-mm-ep-fix.py" "${WORK}/b"
+          # Bind the WDS client to the IPA data port (Bind Mux Data Port,
+          # EMBEDDED/0, mux-id 0) before Start Network. Without this the modem
+          # rejects Start Network with QMI error 70 InvalidOperation on the
+          # wayne rmnet_ipa0 data port (non-multiplexed, no SIO port), so the
+          # bearer's BIND_DATA_PORT step is skipped entirely and the WDS
+          # client stays unbound. The bind is non-fatal so modems that do not
+          # need it keep the prior behaviour.
+          python3 "${{ github.workspace }}/feed/files/wayne-mm-wds-bind-fix.py" "${WORK}/b"
           : > "${WORK}/wayne.patch"
           for rel in \
             src/mm-port-qmi.c \
+            src/mm-bearer-qmi.c \
             src/kerneldevice/mm-kernel-device-generic.c \
             src/plugins/qcom-soc/mm-broadband-modem-qmi-qcom-soc.c; do
             ( cd "${WORK}" && { diff -u "a/${rel}" "b/${rel}" || test "$?" -eq 1; } ) >> "${WORK}/wayne.patch"
