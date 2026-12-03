@@ -105,13 +105,35 @@ REPLACEMENTS = {
             1,
         ),
         # 6. Non-fatal Bind Mux Data Port (log + continue to Start Network).
+        #    bind_mux_data_port_ready has no `self`, so fetch the bearer from
+        #    the task the same way other callbacks in this file do.
         (
+            "    ConnectContext                                *ctx;\n"
+            "    GError                                        *error = NULL;\n"
+            "    g_autoptr(QmiMessageWdsBindMuxDataPortOutput)  output = NULL;\n"
+            "\n"
+            "    ctx  = g_task_get_task_data (task);\n"
+            "\n"
+            "    g_assert (ctx->running_ipv4 || ctx->running_ipv6);\n"
+            "    g_assert (!(ctx->running_ipv4 && ctx->running_ipv6));\n"
+            "\n"
             "    output = qmi_client_wds_bind_mux_data_port_finish (client, res, &error);\n"
             "    if (!output || !qmi_message_wds_bind_mux_data_port_output_get_result (output, &error)) {\n"
             "        g_prefix_error (&error, \"Couldn't bind mux data port: \");\n"
             "        complete_connect (task, NULL, error);\n"
             "        return;\n"
             "    }\n",
+            "    ConnectContext                                *ctx;\n"
+            "    GError                                        *error = NULL;\n"
+            "    g_autoptr(QmiMessageWdsBindMuxDataPortOutput)  output = NULL;\n"
+            "    MMBearerQmi                                   *self;\n"
+            "\n"
+            "    ctx  = g_task_get_task_data (task);\n"
+            "    self = g_task_get_source_object (task);\n"
+            "\n"
+            "    g_assert (ctx->running_ipv4 || ctx->running_ipv6);\n"
+            "    g_assert (!(ctx->running_ipv4 && ctx->running_ipv6));\n"
+            "\n"
             "    output = qmi_client_wds_bind_mux_data_port_finish (client, res, &error);\n"
             "    if (!output || !qmi_message_wds_bind_mux_data_port_output_get_result (output, &error)) {\n"
             "        /* Non-fatal: some modems reject Bind Mux Data Port. Log and fall\n"
