@@ -14,7 +14,7 @@ Size: 31764
 SHA256sum: ee06c8d6ab9c8ef8a66ed37490eab14510e983c5d1f28c2174ee698bcca0036d
 
 Package: modemmanager-rpcd
-Version: 1.22.0-r22
+Version: 1.22.0-r23
 Depends: libc, modemmanager, lua-cjson
 Source: feeds/packages/net/modemmanager
 SourceName: modemmanager
@@ -27,12 +27,12 @@ Maintainer: Nicholas Smith <nicholas@nbembedded.com>
 Architecture: aarch64_generic
 Installed-Size: 10240
 Description: ModemManager is a D-Bus-activated service which allows controlling mobile
-Filename: modemmanager-rpcd_1.22.0-r22_aarch64_generic.ipk
+Filename: modemmanager-rpcd_1.22.0-r23_aarch64_generic.ipk
 Size: 2111
-SHA256sum: fa542a290184d57ee6a1e49904b057e808b7d0400b2a43e458ee06250d41544c
+SHA256sum: b53ea75520eb0b955977608bc7ead5b114cd4c5a7f12e0b36cf83e40c53839bc
 
 Package: modemmanager
-Version: 1.22.0-r22
+Version: 1.22.0-r23
 Depends: libc, glib2, dbus, ppp, libmbim, libqmi, libqrtr-glib
 Source: feeds/packages/net/modemmanager
 SourceName: modemmanager
@@ -45,7 +45,7 @@ Maintainer: Nicholas Smith <nicholas@nbembedded.com>
 Architecture: aarch64_generic
 Installed-Size: 4239360
 Description: ModemManager is a D-Bus-activated service which allows controlling mobile
-Filename: modemmanager_1.22.0-r22_aarch64_generic.ipk
-Size: 1217366
-SHA256sum: bce40a709cf14183ebf4d53856bddd220d58d2e9d3abd4e1eaba4e9a633d4fc4
+Filename: modemmanager_1.22.0-r23_aarch64_generic.ipk
+Size: 1217479
+SHA256sum: c02ddb8059a63c93c3a9970caf4d7c4962def4d51d3b2823b1095a7a0e4a19a2
 
