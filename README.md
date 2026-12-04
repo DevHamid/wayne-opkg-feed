@@ -39,6 +39,10 @@ the build pulls it. Seeded with:
 | Package | Source | Note |
 | --- | --- | --- |
 | `luci-app-sms-manager` | [4IceG/luci-app-sms-manager](https://github.com/4IceG/luci-app-sms-manager) | SMS/USSD/AT via ModemManager. `_all.ipk` (arch-indep). Requires `modemdata` + `sms-tool`. Dev version — expect rough edges. |
+| `luci-theme-aurora` | [EAMONXG feed](https://openwrt.eamonxg.fun/) | LuCI theme (Vite + Tailwind). Deps `libc, luci-base`. Baked into ROM. |
+| `luci-app-aurora-config` | [EAMONXG feed](https://openwrt.eamonxg.fun/) | Aurora theme config UI. Deps `libc, luci-base`. Baked into ROM. |
+| `luci-theme-shadcn` | [EAMONXG feed](https://openwrt.eamonxg.fun/) | Modern sidebar LuCI theme (shadcn/ui). Deps `libc, luci-base`. Baked into ROM. |
+| `luci-mod-dashboard` | [EAMONXG feed](https://openwrt.eamonxg.fun/) | LuCI dashboard page. **Not baked into ROM**: deps `libiwinfo20230701` + `ucode-mod-uloop` are absent from ImmortalWrt 24.10 aarch64 feeds. Present in feed for manual install when deps are added. |
 
 **Source-build lane** (planned) — packages that only ship as source and must be
 compiled from an OpenWrt SDK in CI, then published here as `.ipk`s:
