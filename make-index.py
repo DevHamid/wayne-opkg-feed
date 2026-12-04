@@ -69,7 +69,7 @@ def build_index(arch_dir: Path) -> int:
     text = ("\n\n".join(blocks) + "\n\n") if blocks else ""
     (arch_dir / "Packages").write_text(text)
     with (arch_dir / "Packages.gz").open("wb") as fh:
-        fh.write(gzip.compress(text.encode()))
+        fh.write(gzip.compress(text.encode(), mtime=0))
     return len(blocks)
 
 

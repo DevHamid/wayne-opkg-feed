@@ -5,6 +5,31 @@ Custom opkg feed for the **wayne** (Xiaomi Mi 6X / SDM660) ImmortalWrt pocket-mo
 Hosts third-party packages that aren't in the official ImmortalWrt feeds so
 `assemble-2410.py` can pull them at build time by adding one entry to `PKG_REPOS`.
 
+## Managed ModemManager r24 (required for Wayne IPA-v2)
+
+`aarch64_generic/modemmanager_1.22.0-r24_aarch64_generic.ipk` is the native
+managed IPv4/QMAP mux-1 build from wayne-openwrt CI run **47114692461**, source
+`4a51eddf4e8ee3c0af39968a8f642f6fd11f386d` (`fix/managed-lte-downlink`,
+`.github/workflows/build-managed-mm.yml`). SHA-256:
+`892f962882c28f607ba6312fd5432216c33b02bc5454415fd0634fb9842b41d2`.
+Do not substitute r23: it lacks the managed embedded/1 + mux1 data-plane
+backend. The companion `modemmanager-rpcd` remains r23 because the supplied
+CI artifact contains only the main package; its unversioned `modemmanager`
+dependency is compatible with r24. It is not falsely relabeled as r24.
+
+Live verification: DPM embedded/1 RX4/TX5, UIM activation, radio online,
+procd-managed MM plus an early IPA net event; then
+`mmcli -m any --simple-connect=apn=internet,allowed-auth=none,ip-type=ipv4`.
+The bearer reports its address/route/DNS; netifd must apply those separately.
+`https://www.byu.id/` returned HTTP 200 (5,585 bytes). The plain HTTP probe
+`http://byu.id/` timed out; cold-boot validation is still pending.
+
+The old SDK r23 workflow is manual-only to prevent an index update from
+rebuilding/reintroducing the obsolete main package. Rebuild r24 from its
+recorded managed-source workflow, not by changing the legacy release label.
+Package indexes use deterministic gzip so index CI does not create a new
+commit solely for a timestamp.
+
 ## Lanes
 
 **Prebuilt lane** — static `.ipk`s under `aarch64_generic/`, with a generated

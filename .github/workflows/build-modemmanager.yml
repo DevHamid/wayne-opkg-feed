@@ -11,9 +11,8 @@ name: Build patched ModemManager (SDK)
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Rebuild package index"]
-    types: [completed]
+  # Legacy r23 source builder: manual only. The managed r24 package is built
+  # by wayne-openwrt/build-managed-mm.yml; never rebuild r23 on index updates.
 
 permissions:
   contents: write
