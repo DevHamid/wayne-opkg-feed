@@ -1,3 +1,20 @@
+Package: luci-app-aurora-config
+Version: 1.2.5-r20260920
+Depends: libc, luci-base
+Source: /work/feed/luci-app-aurora-config
+SourceName: luci-app-aurora-config
+License: Apache-2.0
+Section: luci
+SourceDateEpoch: 1789837284
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 471040
+Description: LuCI configuration UI for the Aurora theme
+Filename: luci-app-aurora-config_1.2.5-r20260920_all.ipk
+Size: 138247
+SHA256sum: 5fd8deec9b9b6aa0409851b5588c541288bac71710912addc6923806ad3b29a6
+
 Package: luci-app-sms-manager
 Version: 1.0.9
 Depends: libc, modemmanager, luci-proto-modemmanager
@@ -12,6 +29,57 @@ Description: LuCI JS interface for the SMS via ModemManager. The user interface 
 Filename: luci-app-sms-manager_1.0.9_all.ipk
 Size: 31764
 SHA256sum: ee06c8d6ab9c8ef8a66ed37490eab14510e983c5d1f28c2174ee698bcca0036d
+
+Package: luci-mod-dashboard
+Version: 26.324.10764~4706d15
+Depends: libc, luci-base, libiwinfo20230701, ucode-mod-uloop
+Source: feeds/luci/modules/luci-mod-dashboard
+SourceName: luci-mod-dashboard
+License: Apache-2.0
+Section: luci
+SourceDateEpoch: 1795143564
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 215040
+Description: LuCI Dashboard Pages
+Filename: luci-mod-dashboard_26.324.10764~4706d15_all.ipk
+Size: 49524
+SHA256sum: 605aaef6709f9a5f71a329a12512dff2c82f292ab17586c1a37448b8e392b8b9
+
+Package: luci-theme-aurora
+Version: 1.4.3-r20261104
+Depends: libc, luci-base
+Source: /work/feed/luci-theme-aurora
+SourceName: luci-theme-aurora
+License: Apache-2.0
+Section: luci
+SourceDateEpoch: 1793775284
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 471040
+Description: Aurora Theme (A modern browser theme built with Vite and Tailwind CSS)
+Filename: luci-theme-aurora_1.4.3-r20261104_all.ipk
+Size: 185384
+SHA256sum: 40e04cbf33372d2ceeaaf578d7205bf14020f4150482290d6143e4603e76a077
+
+Package: luci-theme-shadcn
+Version: 0.6.3-r20261104
+Depends: libc, luci-base
+Source: /work/feed/luci-theme-shadcn
+SourceName: luci-theme-shadcn
+License: Apache-2.0
+Section: luci
+SourceDateEpoch: 1793774886
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 768000
+Description: A modern sidebar LuCI theme for OpenWrt, built with shadcn/ui design language.
+Filename: luci-theme-shadcn_0.6.3-r20261104_all.ipk
+Size: 523124
+SHA256sum: 7b4b81d02ca4496df1690f400011e2757d3fac634d48df4c126023382d1f7a82
 
 Package: modemmanager-rpcd
 Version: 1.22.0-r23
