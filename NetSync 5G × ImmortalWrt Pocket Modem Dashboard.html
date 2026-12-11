@@ -1,0 +1,1838 @@
+    <title>NetSync 5G — ImmortalWrt Pocket Modem & Spatial Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        coral: {
+                            50: '#FFF3ED',
+                            100: '#FFE4D5',
+                            200: '#FFC5AA',
+                            300: '#FF9D74',
+                            400: '#FF703B',
+                            500: '#FF5A1F',
+                            600: '#E5440D',
+                            700: '#BE320C',
+                        },
+                        alabaster: '#F6F7F5',
+                        mist: '#ECEEEA',
+                        obsidian: '#0F1115',
+                        obsidianCard: '#171A21',
+                    },
+                    boxShadow: {
+                        'spatial': '0 10px 35px -8px rgba(15, 23, 42, 0.05), 0 2px 10px -2px rgba(15, 23, 42, 0.03)',
+                        'pill': '0 4px 20px -2px rgba(15, 23, 42, 0.06)',
+                        'coral': '0 8px 20px -4px rgba(255, 90, 31, 0.35)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 9999px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Figma Prototype Studio Grid */
+        .figma-dot-grid {
+            background-color: #16181D;
+            background-image: radial-gradient(#323642 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Ambient Sunlight & Mint Glow behind Isometric House */
+        .spatial-ambient-light {
+            background:
+                radial-gradient(circle at 52% 42%, rgba(255, 138, 76, 0.14) 0%, rgba(16, 185, 129, 0.09) 34%, rgba(246, 247, 245, 0) 68%),
+                linear-gradient(135deg, #F6F7F5 0%, #EFF2EE 50%, #F7F6F2 100%);
+        }
+        .dark .spatial-ambient-light {
+            background:
+                radial-gradient(circle at 52% 42%, rgba(255, 90, 31, 0.14) 0%, rgba(16, 185, 129, 0.08) 36%, rgba(15, 17, 21, 0) 70%),
+                linear-gradient(135deg, #0F1115 0%, #13161D 50%, #0E1014 100%);
+        }
+
+        /* Animated RF Signal Beams & Living House Animations */
+        @keyframes rfBeamFlow {
+            to { stroke-dashoffset: -28; }
+        }
+        @keyframes rippleExpand {
+            0% { transform: scale(0.7); opacity: 0.85; }
+            100% { transform: scale(1.65); opacity: 0; }
+        }
+        @keyframes swayBreeze {
+            0%, 100% { transform: rotate(-1.5deg) translateX(0px); }
+            50% { transform: rotate(1.8deg) translateX(2px); }
+        }
+        @keyframes warmLampPulse {
+            0%, 100% { opacity: 0.86; }
+            50% { opacity: 1; }
+        }
+        @keyframes ledBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .rf-beam {
+            stroke-dasharray: 6 8;
+            animation: rfBeamFlow 0.85s linear infinite;
+        }
+        .rf-beam-reverse {
+            stroke-dasharray: 4 10;
+            animation: rfBeamFlow 1.15s linear infinite reverse;
+        }
+        .rf-ripple {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: rippleExpand 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        .rf-ripple-delay {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: rippleExpand 2.4s cubic-bezier(0.16, 1, 0.3, 1) 1.2s infinite;
+        }
+        .tree-sway {
+            transform-box: fill-box;
+            transform-origin: bottom center;
+            animation: swayBreeze 4.6s ease-in-out infinite;
+        }
+        .tree-sway-alt {
+            transform-box: fill-box;
+            transform-origin: bottom center;
+            animation: swayBreeze 5.4s ease-in-out 1.1s infinite;
+        }
+        .lamp-glow {
+            animation: warmLampPulse 3.4s ease-in-out infinite;
+        }
+        .led-pulse {
+            animation: ledBlink 1.3s ease-in-out infinite;
+        }
+        .house-float {
+            animation: floatSlow 5.5s ease-in-out infinite;
+        }
+        .diorama-3d-stage {
+            perspective: 1100px;
+        }
+        .diorama-tilt-layer {
+            transition: transform 0.18s ease-out;
+            transform-style: preserve-3d;
+        }
+        .view-fade {
+            animation: fadeUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Glassmorphic Overlay Cards */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.88);
+        }
+        .dark .glass-card {
+            background: rgba(23, 26, 33, 0.84);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+    </style>
+</head>
+<body class="font-sans antialiased bg-[#ECEEEA] text-slate-900 dark:bg-[#0B0D10] dark:text-slate-100 selection:bg-coral-500/20 selection:text-coral-600 overflow-x-hidden">
+
+    <!-- ===================================================================== -->
+    <!-- FIGMA PROTOTYPE STUDIO & DEVICE VIEWPORT BAR                          -->
+    <!-- ===================================================================== -->
+    <div class="sticky top-0 z-50 bg-zinc-900/95 backdrop-blur-md text-zinc-200 border-b border-zinc-800 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs select-none">
+        <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-1.5 bg-zinc-800 px-2.5 py-1 rounded-lg border border-zinc-700/80">
+                <span class="w-2 h-2 rounded-full bg-coral-500"></span>
+                <span class="font-bold text-white tracking-tight">JuiceLab × NetSync</span>
+            </div>
+            <span class="hidden md:inline text-zinc-400 font-mono text-[11px]">Spatial_Isometric_5G_v4.fig</span>
+        </div>
+
+        <!-- Viewport Size Switcher -->
+        <div class="flex items-center bg-zinc-800 p-0.5 rounded-xl border border-zinc-700/80">
+            <button onclick="setViewport('auto')" id="vp-auto" class="vp-btn px-2.5 py-1 rounded-lg bg-coral-500 text-white font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="maximize-2" class="w-3 h-3"></i>
+                <span>Auto</span>
+            </button>
+            <button onclick="setViewport('desktop')" id="vp-desktop" class="vp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white font-medium flex items-center gap-1.5 transition">
+                <i data-lucide="monitor" class="w-3 h-3"></i>
+                <span class="hidden sm:inline">Desktop 1440</span>
+            </button>
+            <button onclick="setViewport('tablet')" id="vp-tablet" class="vp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white font-medium flex items-center gap-1.5 transition">
+                <i data-lucide="tablet" class="w-3 h-3"></i>
+                <span class="hidden sm:inline">Tablet 768</span>
+            </button>
+            <button onclick="setViewport('phone')" id="vp-phone" class="vp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white font-medium flex items-center gap-1.5 transition">
+                <i data-lucide="smartphone" class="w-3 h-3"></i>
+                <span class="hidden sm:inline">Phone 390</span>
+            </button>
+        </div>
+
+        <!-- Studio Theme & Live Controls -->
+        <div class="flex items-center gap-2">
+            <button onclick="toggleLiveSim()" id="btn-live-sim" class="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-emerald-400 px-2.5 py-1.5 rounded-lg border border-zinc-700/80 font-medium transition">
+                <span id="live-indicator" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span id="live-label" class="hidden sm:inline">Live RF</span>
+            </button>
+            <button onclick="toggleDarkTheme()" class="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1.5 rounded-lg border border-zinc-700/80 font-medium transition">
+                <i data-lucide="moon" id="theme-icon" class="w-3.5 h-3.5 text-coral-400"></i>
+                <span id="theme-text" class="hidden sm:inline">Dark</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- OUTER SHOWCASE CANVAS STAGE                                           -->
+    <!-- ===================================================================== -->
+    <div id="studio-stage" class="min-h-[calc(100vh-44px)] p-0 sm:p-4 lg:p-6 transition-all duration-300">
+        
+        <!-- Artboard Caption (Visible when specific device frame selected) -->
+        <div id="artboard-header" class="hidden mx-auto pb-2.5 px-1 flex items-center justify-between text-xs font-mono text-zinc-400">
+            <span class="flex items-center gap-1.5 text-coral-400 font-semibold">
+                <i data-lucide="frame" class="w-3.5 h-3.5"></i>
+                <span id="artboard-name">Desktop Showcase — 1440px</span>
+            </span>
+            <span id="artboard-meta">Spatial Bento + Interactive Isometric 5G House</span>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- MAIN APP FRAME (SOLARSYNC ROUNDED SHELL)                          -->
+        <!-- ================================================================= -->
+        <div id="app-frame" class="max-w-[1440px] mx-auto rounded-none sm:rounded-[34px] spatial-ambient-light border-0 sm:border border-white/90 dark:border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-300 relative pb-20 md:pb-6">
+
+            <!-- ============================================================= -->
+            <!-- 1. TOP FLOATING PILL NAVIGATION (DESKTOP & TABLET)            -->
+            <!-- ============================================================= -->
+            <header id="desktop-header" class="px-5 sm:px-8 pt-5 pb-2 flex items-center justify-between gap-4 relative z-30">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="switchTab('overview')">
+                    <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-coral-500 to-amber-500 flex items-center justify-center text-white shadow-coral">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+                            <path d="M2 12h3l2.5-6 4 12 3.5-9 2 3H22"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-lg tracking-tight text-slate-900 dark:text-white">NetSync</span>
+                        <span class="ml-1 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-coral-500/15 text-coral-600 dark:text-coral-400">5G</span>
+                    </div>
+                </div>
+
+                <!-- Center Floating Pill Nav (SolarSync Signature) -->
+                <nav class="hidden md:flex items-center gap-1 bg-white/90 dark:bg-obsidianCard/90 backdrop-blur-md p-1.5 rounded-full shadow-pill border border-black/[0.04] dark:border-white/[0.06] overflow-x-auto no-scrollbar">
+                    <button onclick="switchTab('overview')" data-tab="overview" class="top-pill px-4 py-1.5 rounded-full text-xs font-semibold bg-coral-500 text-white shadow-coral transition-all">Overview</button>
+                    <button onclick="switchTab('radio')" data-tab="radio" class="top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">5G/LTE Radio</button>
+                    <button onclick="switchTab('bands')" data-tab="bands" class="top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">Bands & CA</button>
+                    <button onclick="switchTab('devices')" data-tab="devices" class="top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">Devices</button>
+                    <button onclick="switchTab('sms')" data-tab="sms" class="top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">SMS & AT</button>
+                    <button onclick="switchTab('system')" data-tab="system" class="top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">System</button>
+                </nav>
+
+                <!-- Right Utility Cluster -->
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <!-- Search Pill -->
+                    <div class="hidden xl:flex items-center gap-2 bg-white/90 dark:bg-obsidianCard/90 px-3.5 py-2 rounded-full border border-black/[0.04] dark:border-white/[0.06] shadow-2xs w-48 focus-within:w-56 transition-all">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400"></i>
+                        <input type="text" placeholder="Search band, PCI, IP..." oninput="handleQuickSearch(this.value)" class="bg-transparent text-xs text-slate-700 dark:text-slate-200 placeholder-slate-400 focus:outline-none w-full">
+                    </div>
+
+                    <!-- Notification Bell -->
+                    <button onclick="showToast('Carrier Aggregation active: B3 + B1 + n41 (135MHz)', 'info')" class="w-9 h-9 rounded-full bg-white/90 dark:bg-obsidianCard/90 border border-black/[0.04] dark:border-white/[0.06] shadow-2xs flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-coral-500 transition relative">
+                        <i data-lucide="bell" class="w-4 h-4"></i>
+                        <span class="w-2 h-2 rounded-full bg-coral-500 absolute top-2 right-2.5"></span>
+                    </button>
+
+                    <!-- Quick Reboot / Power Pill -->
+                    <button onclick="openRebootModal()" class="w-9 h-9 rounded-full bg-white/90 dark:bg-obsidianCard/90 border border-black/[0.04] dark:border-white/[0.06] shadow-2xs flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-rose-500 transition" title="Reboot ImmortalWrt">
+                        <i data-lucide="power" class="w-4 h-4"></i>
+                    </button>
+
+                    <!-- Profile Avatar -->
+                    <div class="flex items-center gap-2 pl-1">
+                        <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-slate-800 to-slate-600 text-white font-bold text-xs flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-zinc-800">
+                            DH
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- ============================================================= -->
+            <!-- MOBILE GREETING HEADER (VISIBLE ON <768px OR PHONE FRAME)     -->
+            <!-- ============================================================= -->
+            <div id="mobile-header" class="md:hidden px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-coral-500 to-amber-500 text-white font-bold text-xs flex items-center justify-center shadow-coral shrink-0">
+                        DH
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-bold text-slate-900 dark:text-white truncate">DevHamid • MI 6X</div>
+                        <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">ImmortalWrt 24.10.4 • Bat 95%</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="switchTab('system')" class="w-8 h-8 rounded-full bg-white dark:bg-obsidianCard shadow-2xs flex items-center justify-center text-slate-600 dark:text-slate-300" title="Hardware & Quick Actions">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="showToast('5G n41 Optimal (-84 dBm) • Battery 95%', 'success')" class="w-8 h-8 rounded-full bg-white dark:bg-obsidianCard shadow-2xs flex items-center justify-center text-slate-600 dark:text-slate-300 relative">
+                        <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+                        <span class="w-2 h-2 rounded-full bg-coral-500 absolute top-1.5 right-2"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 1: OVERVIEW (SPATIAL ISOMETRIC HOUSE + BENTO DASHBOARD)  -->
+            <!-- ============================================================= -->
+            <div id="view-overview" class="tab-panel view-fade px-4 sm:px-8 pt-2 pb-4 space-y-5">
+
+                <!-- TOP SPATIAL STAGE: 3-COLUMN ASYMMETRIC LAYOUT AROUND HERO HOUSE -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start relative">
+
+                    <!-- LEFT COLUMN (4 COLS): TITLE + LEFT ICON RAIL + LIVE TELEMETRY CARD + HARDWARE MINI CARDS -->
+                    <div class="lg:col-span-4 space-y-4 z-20 min-w-0">
+                        
+                        <!-- Hero Headline -->
+                        <div class="hidden md:block pt-1">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-coral-500/10 text-coral-600 dark:text-coral-400 font-mono text-[10px] font-bold mb-1">
+                                <span>MI 6X / wayne</span>
+                                <span>•</span>
+                                <span>Snapdragon 660</span>
+                            </div>
+                            <h1 class="text-2xl xl:text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                                Pocket Modem & 5G Home
+                            </h1>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                ImmortalWrt 24.10.4 • ModemManager & Wi-Fi 5GHz Gateway
+                            </p>
+                        </div>
+
+                        <!-- Slim Floating Icon Rail + Live Speed Pill Card -->
+                        <div class="flex items-stretch gap-3 min-w-0">
+                            <!-- Vertical Floating Icon Rail -->
+                            <div class="hidden sm:flex flex-col items-center justify-between py-2 px-1.5 rounded-full bg-white/90 dark:bg-obsidianCard/90 border border-black/[0.04] dark:border-white/[0.06] shadow-spatial shrink-0">
+                                <button onclick="setHouseMode('exterior')" id="rail-exterior" class="w-8 h-8 rounded-full bg-coral-500 text-white shadow-coral flex items-center justify-center transition" title="5G Rooftop Signal View">
+                                    <i data-lucide="radio-tower" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="setHouseMode('interior')" id="rail-interior" class="w-8 h-8 rounded-full text-slate-400 hover:text-coral-500 flex items-center justify-center transition" title="Interior Mesh Cutaway">
+                                    <i data-lucide="home" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="switchTab('bands')" class="w-8 h-8 rounded-full text-slate-400 hover:text-coral-500 flex items-center justify-center transition" title="Carrier Aggregation">
+                                    <i data-lucide="layers" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="switchTab('system')" class="w-8 h-8 rounded-full text-slate-400 hover:text-coral-500 flex items-center justify-center transition" title="Quick Actions & System">
+                                    <i data-lucide="settings" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+
+                            <!-- Live Telemetry Card with Segmented Time Pills -->
+                            <div class="flex-1 min-w-0 glass-card rounded-[26px] p-3.5 sm:p-4 shadow-spatial space-y-3">
+                                <!-- Timeframe Pill Row -->
+                                <div class="flex items-center justify-between gap-1 bg-slate-100/80 dark:bg-zinc-900/80 p-1 rounded-full text-[11px] font-semibold">
+                                    <button onclick="selectTimePill(this, 'Live')" class="time-pill flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-800 text-coral-600 dark:text-coral-400 shadow-2xs transition">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-coral-500 animate-ping"></span>
+                                        <span>Live</span>
+                                    </button>
+                                    <button onclick="selectTimePill(this, '5M')" class="time-pill px-2 py-1 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">5M</button>
+                                    <button onclick="selectTimePill(this, '1H')" class="time-pill px-2 py-1 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">1H</button>
+                                    <button onclick="selectTimePill(this, '24H')" class="time-pill px-2 py-1 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">24H</button>
+                                    <button onclick="selectTimePill(this, '30D')" class="time-pill px-2 py-1 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">30D</button>
+                                </div>
+
+                                <!-- 3 Side-by-Side Live Metrics -->
+                                <div class="grid grid-cols-3 gap-1.5 sm:gap-2 pt-0.5">
+                                    <div class="p-2 sm:p-2.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-black/[0.03] dark:border-white/[0.04] min-w-0">
+                                        <div class="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                                            <i data-lucide="arrow-down-circle" class="w-3 h-3 text-coral-500 shrink-0"></i>
+                                            <span class="truncate">RX Down</span>
+                                        </div>
+                                        <div class="mt-1 font-mono font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                                            <span id="metric-dl">486</span><span class="text-[9px] font-normal text-slate-400 ml-0.5">Mb</span>
+                                        </div>
+                                        <div class="mt-1.5 h-1 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                            <div id="bar-dl" class="h-full bg-coral-500 rounded-full transition-all duration-500" style="width: 78%"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="p-2 sm:p-2.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-black/[0.03] dark:border-white/[0.04] min-w-0">
+                                        <div class="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                                            <i data-lucide="arrow-up-circle" class="w-3 h-3 text-emerald-500 shrink-0"></i>
+                                            <span class="truncate">TX Up</span>
+                                        </div>
+                                        <div class="mt-1 font-mono font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                                            <span id="metric-ul">74.2</span><span class="text-[9px] font-normal text-slate-400 ml-0.5">Mb</span>
+                                        </div>
+                                        <div class="mt-1.5 h-1 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                            <div id="bar-ul" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 62%"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="p-2 sm:p-2.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-black/[0.03] dark:border-white/[0.04] min-w-0">
+                                        <div class="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                                            <i data-lucide="battery-charging" class="w-3 h-3 text-emerald-500 shrink-0"></i>
+                                            <span class="truncate">Battery</span>
+                                        </div>
+                                        <div class="mt-1 font-mono font-bold text-sm sm:text-base text-slate-900 dark:text-white truncate">
+                                            <span id="metric-bat">95</span><span class="text-[9px] font-normal text-slate-400 ml-0.5">%</span>
+                                        </div>
+                                        <div class="mt-1.5 h-1 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                            <div id="bar-bat" class="h-full bg-emerald-500 rounded-full" style="width: 95%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Hardware Component Cards (Pocket Modem Battery + Wi-Fi ImmortalWrt) -->
+                        <div class="space-y-3">
+                            <!-- Card A: MI 6X Pocket Modem & Battery (From Screenshot 3) -->
+                            <div onclick="toggleBatteryCharge()" class="glass-card rounded-[24px] p-4 shadow-spatial hover:border-coral-500/40 transition cursor-pointer group">
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold text-slate-900 dark:text-white">Pocket Modem • MI 6X</span>
+                                        <span id="bat-state-pill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Discharging</span>
+                                    </div>
+                                    <span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-zinc-800 group-hover:bg-coral-500 group-hover:text-white flex items-center justify-center text-slate-500 transition">
+                                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-3.5">
+                                    <!-- Isometric Pocket Modem + Battery Gauge Graphic -->
+                                    <div class="w-16 h-14 rounded-2xl bg-slate-100/90 dark:bg-zinc-900/80 flex items-center justify-center shrink-0 p-1.5">
+                                        <svg viewBox="0 0 80 64" class="w-full h-full">
+                                            <rect x="12" y="16" width="50" height="32" rx="7" fill="none" stroke="#10B981" stroke-width="2.5"/>
+                                            <rect x="64" y="25" width="4" height="14" rx="2" fill="#10B981"/>
+                                            <rect id="svg-bat-fill" x="16" y="20" width="40" height="24" rx="4" fill="#10B981"/>
+                                        </svg>
+                                    </div>
+                                    <div class="flex-1 min-w-0 space-y-1.5">
+                                        <div class="flex justify-between text-[10px] font-mono text-slate-400">
+                                            <span>wayne • 39.8 °C</span>
+                                            <span id="modem-uptime">04d 18:22</span>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[11px] mb-1">
+                                                <span class="text-slate-500 dark:text-slate-400">Battery Health</span>
+                                                <span id="bat-pct-text" class="font-mono font-bold text-slate-900 dark:text-white">95%</span>
+                                            </div>
+                                            <div class="h-1.5 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                                <div id="bat-bar-inner" class="h-full bg-emerald-500 rounded-full transition-all" style="width: 95%"></div>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[11px] mb-1">
+                                                <span class="text-slate-500 dark:text-slate-400">Snapdragon 660 CPU</span>
+                                                <span class="font-mono font-bold text-slate-900 dark:text-white">1.6% • 43.0°C</span>
+                                            </div>
+                                            <div class="h-1.5 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                                <div class="h-full bg-coral-500 rounded-full" style="width: 16%"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card B: Wi-Fi ImmortalWrt Broadcast (From Screenshot 3) -->
+                            <div onclick="switchTab('devices')" class="glass-card rounded-[24px] p-4 shadow-spatial hover:border-coral-500/40 transition cursor-pointer group">
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold text-slate-900 dark:text-white">Wi-Fi • ImmortalWrt</span>
+                                        <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-coral-500/15 text-coral-600 dark:text-coral-400">Ch. 36 • 5GHz</span>
+                                    </div>
+                                    <span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-zinc-800 group-hover:bg-coral-500 group-hover:text-white flex items-center justify-center text-slate-500 transition">
+                                        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-3.5">
+                                    <!-- Crisp Isometric Wi-Fi Router SVG -->
+                                    <div class="w-16 h-14 rounded-2xl bg-slate-100/90 dark:bg-zinc-900/80 flex items-center justify-center shrink-0 p-1.5">
+                                        <svg viewBox="0 0 80 64" class="w-full h-full">
+                                            <line x1="22" y1="22" x2="18" y2="6" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+                                            <line x1="40" y1="16" x2="40" y2="3" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+                                            <line x1="58" y1="22" x2="62" y2="6" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+                                            <polygon points="40,18 68,30 40,42 12,30" fill="#1E293B"/>
+                                            <polygon points="12,30 40,42 40,50 12,38" fill="#0F172A"/>
+                                            <polygon points="40,42 68,30 68,38 40,50" fill="#334155"/>
+                                            <line x1="22" y1="39" x2="34" y2="44" stroke="#FF5A1F" stroke-width="2" stroke-linecap="round"/>
+                                        </svg>
+                                    </div>
+                                    <div class="flex-1 min-w-0 space-y-1.5">
+                                        <div class="flex justify-between text-[10px] font-mono text-slate-400">
+                                            <span>Clients: 6 Active</span>
+                                            <span class="text-emerald-500 font-bold">802.11ac/ax</span>
+                                        </div>
+                                        <!-- Mini Live RX Solid / TX Dashed Sparkline -->
+                                        <svg viewBox="0 0 180 28" class="w-full h-7 overflow-visible">
+                                            <polyline fill="none" stroke="#10B981" stroke-width="2" stroke-linecap="round" points="0,22 25,20 45,8 65,21 90,19 115,10 135,22 160,16 180,14"/>
+                                            <polyline fill="none" stroke="#FF5A1F" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round" points="0,25 30,24 50,15 75,24 100,22 120,17 150,24 180,20"/>
+                                        </svg>
+                                        <div class="flex justify-between text-[9px] font-mono text-slate-400">
+                                            <span>RX solid • TX dashed</span>
+                                            <span>Last 5 min</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CENTER COLUMN (5 COLS): LIVING 3D-TILT ISOMETRIC SMART HOUSE DIORAMA -->
+                    <div class="lg:col-span-5 flex flex-col items-center justify-between relative z-10 pt-1 min-w-0">
+                        
+                        <!-- Interactive Diorama Controls Pill (Rooftop Link vs Interior Cutaway + Day/Night Ambience) -->
+                        <div class="flex flex-wrap items-center justify-center gap-1.5 mb-2">
+                            <div class="inline-flex items-center gap-1 p-1 rounded-full bg-white/90 dark:bg-obsidianCard/90 backdrop-blur-md border border-black/[0.05] dark:border-white/[0.08] shadow-pill">
+                                <button onclick="setHouseMode('exterior')" id="btn-house-exterior" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-coral-500 text-white shadow-coral flex items-center gap-1.5 transition">
+                                    <i data-lucide="radio-tower" class="w-3.5 h-3.5"></i>
+                                    <span>5G Rooftop</span>
+                                </button>
+                                <button onclick="setHouseMode('interior')" id="btn-house-interior" class="px-3 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition">
+                                    <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                                    <span>Interior Cutaway</span>
+                                </button>
+                            </div>
+
+                            <button onclick="toggleDioramaAmbience()" id="btn-diorama-sky" class="px-3 py-2 rounded-full bg-white/90 dark:bg-obsidianCard/90 backdrop-blur-md border border-black/[0.05] dark:border-white/[0.08] shadow-pill text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 transition" title="Toggle Sunlight / Evening Glow">
+                                <i data-lucide="sun" id="diorama-sky-icon" class="w-3.5 h-3.5"></i>
+                                <span id="diorama-sky-text" class="hidden sm:inline">Daylight</span>
+                            </button>
+                        </div>
+
+                        <!-- ========================================================= -->
+                        <!-- LIVING INTERACTIVE 3D-TILT ISOMETRIC HOUSE DIORAMA        -->
+                        <!-- ========================================================= -->
+                        <div id="diorama-stage" onmousemove="handleDioramaTilt(event)" onmouseleave="resetDioramaTilt()" class="diorama-3d-stage relative w-full max-w-[520px] aspect-[1.06/1] flex items-center justify-center select-none">
+                            
+                            <!-- Floating Hotspot Info Tooltip -->
+                            <div id="hotspot-popover" class="hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 glass-card px-4 py-2.5 rounded-2xl shadow-xl border border-coral-500/30 text-xs min-w-[230px] max-w-[92%] transition-all">
+                                <div class="flex items-center justify-between gap-3">
+                                    <span id="hs-title" class="font-bold text-slate-900 dark:text-white truncate">Rooftop 5G MIMO Array</span>
+                                    <button onclick="document.getElementById('hotspot-popover').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 dark:hover:text-white shrink-0">
+                                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                                <p id="hs-desc" class="text-[11px] font-mono text-coral-600 dark:text-coral-400 mt-0.5">n41 (2600MHz) • RSRP -84 dBm</p>
+                            </div>
+
+                            <div id="diorama-tilt-layer" class="diorama-tilt-layer w-full h-full flex items-center justify-center">
+                                <!-- VIEW A: LIVING EXTERIOR ISOMETRIC HOUSE + 5G TOWER BEAM -->
+                                <svg id="diorama-exterior" viewBox="0 0 560 500" class="w-full h-full house-float drop-shadow-[0_24px_32px_rgba(15,23,42,0.14)]">
+                                    <defs>
+                                        <linearGradient id="grassGrad" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0%" stop-color="#86EFAC"/>
+                                            <stop offset="50%" stop-color="#4ADE80"/>
+                                            <stop offset="100%" stop-color="#15803D"/>
+                                        </linearGradient>
+                                        <linearGradient id="warmGlass" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#FEF3C7"/>
+                                            <stop offset="55%" stop-color="#FDBA74"/>
+                                            <stop offset="100%" stop-color="#F97316"/>
+                                        </linearGradient>
+                                        <linearGradient id="wallLeft" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#FFFFFF"/>
+                                            <stop offset="100%" stop-color="#E2E8F0"/>
+                                        </linearGradient>
+                                        <linearGradient id="wallRight" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#F1F5F9"/>
+                                            <stop offset="100%" stop-color="#CBD5E1"/>
+                                        </linearGradient>
+                                        <linearGradient id="mimoPanel" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0%" stop-color="#1E3A8A"/>
+                                            <stop offset="50%" stop-color="#2563EB"/>
+                                            <stop offset="100%" stop-color="#0F172A"/>
+                                        </linearGradient>
+                                    </defs>
+
+                                    <!-- Ambient Halo Behind House -->
+                                    <circle id="house-sky-halo" cx="285" cy="245" r="175" fill="#FF8A4C" opacity="0.11"/>
+
+                                    <!-- Soft Ground Shadow -->
+                                    <ellipse cx="285" cy="424" rx="205" ry="52" fill="rgba(15, 23, 42, 0.11)"/>
+
+                                    <!-- Lush Isometric Island Plinth -->
+                                    <polygon points="280,260 485,355 280,445 75,355" fill="url(#grassGrad)"/>
+                                    <!-- Stone Driveway & Patio Path -->
+                                    <polygon points="155,342 235,378 195,398 115,360" fill="#F1F5F9" opacity="0.9"/>
+                                    <polygon points="75,355 280,445 280,462 75,372" fill="#E2E8F0"/>
+                                    <polygon points="280,445 485,355 485,372 280,462" fill="#CBD5E1"/>
+
+                                    <!-- Distant Macro 5G gNodeB Cell Tower (Top-Left Background) -->
+                                    <g transform="translate(62, 40)">
+                                        <line x1="25" y1="125" x2="35" y2="25" stroke="#64748B" stroke-width="2.5"/>
+                                        <line x1="45" y1="125" x2="35" y2="25" stroke="#64748B" stroke-width="2.5"/>
+                                        <line x1="28" y1="95" x2="42" y2="95" stroke="#94A3B8" stroke-width="1.5"/>
+                                        <line x1="30" y1="68" x2="40" y2="68" stroke="#94A3B8" stroke-width="1.5"/>
+                                        <line x1="32" y1="45" x2="38" y2="45" stroke="#94A3B8" stroke-width="1.5"/>
+                                        <rect x="22" y="18" width="8" height="22" rx="2" fill="#F8FAFC" stroke="#475569" stroke-width="1.2"/>
+                                        <rect x="40" y="18" width="8" height="22" rx="2" fill="#F8FAFC" stroke="#475569" stroke-width="1.2"/>
+                                        <circle cx="35" cy="14" r="3.5" fill="#FF5A1F" class="led-pulse"/>
+                                        <!-- Expanding RF Pulse Waves -->
+                                        <circle cx="35" cy="24" r="22" fill="none" stroke="#FF5A1F" stroke-width="1.6" class="rf-ripple"/>
+                                        <circle cx="35" cy="24" r="22" fill="none" stroke="#10B981" stroke-width="1.4" class="rf-ripple-delay"/>
+                                    </g>
+
+                                    <!-- Back Lush Swaying Trees (Multi-Sphere Foliage like SolarSync) -->
+                                    <g class="tree-sway">
+                                        <rect x="132" y="245" width="7" height="35" fill="#78350F"/>
+                                        <circle cx="135" cy="222" r="28" fill="#D97706"/>
+                                        <circle cx="120" cy="235" r="22" fill="#F59E0B"/>
+                                        <circle cx="150" cy="234" r="21" fill="#B45309"/>
+                                    </g>
+                                    <g class="tree-sway-alt">
+                                        <rect x="215" y="170" width="9" height="45" fill="#451A03"/>
+                                        <circle cx="218" cy="138" r="36" fill="#15803D"/>
+                                        <circle cx="195" cy="158" r="28" fill="#16A34A"/>
+                                        <circle cx="242" cy="154" r="30" fill="#166534"/>
+                                    </g>
+                                    <g class="tree-sway">
+                                        <rect x="368" y="182" width="9" height="45" fill="#451A03"/>
+                                        <circle cx="372" cy="146" r="34" fill="#15803D"/>
+                                        <circle cx="395" cy="166" r="26" fill="#22C55E"/>
+                                        <circle cx="350" cy="168" r="25" fill="#166534"/>
+                                    </g>
+
+                                    <!-- MODERN ARCHITECTURAL CUBIC HOUSE -->
+                                    <g>
+                                        <!-- Ground Floor Wooden Deck & Living Room -->
+                                        <polygon points="180,295 280,340 280,405 180,360" fill="#D97706"/>
+                                        <polygon points="280,340 385,292 385,358 280,405" fill="#B45309"/>
+                                        <!-- Warm Glowing Ground Window -->
+                                        <polygon points="195,312 265,344 265,392 195,360" fill="url(#warmGlass)" class="lamp-glow"/>
+                                        <line x1="230" y1="328" x2="230" y2="376" stroke="#78350F" stroke-width="2"/>
+
+                                        <!-- Second Story White Cantilevered Cube -->
+                                        <polygon points="168,200 280,250 280,340 168,290" fill="url(#wallLeft)"/>
+                                        <polygon points="280,250 398,198 398,288 280,340" fill="url(#wallRight)"/>
+                                        <polygon points="280,152 398,198 280,250 168,200" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+                                        <!-- Floor-to-Ceiling Warm Glowing Panorama Window -->
+                                        <polygon points="182,216 268,255 268,325 182,286" fill="url(#warmGlass)" class="lamp-glow"/>
+                                        <line x1="210" y1="229" x2="210" y2="299" stroke="#92400E" stroke-width="1.8"/>
+                                        <line x1="239" y1="242" x2="239" y2="312" stroke="#92400E" stroke-width="1.8"/>
+                                        <!-- Interior Warm Sofa & Floor Lamp Silhouette -->
+                                        <polygon points="215,288 242,300 242,311 215,299" fill="#EA580C" opacity="0.9"/>
+                                        <circle cx="196" cy="252" r="5" fill="#FEF9C3" opacity="0.95"/>
+
+                                        <!-- Right Side Architectural Clerestory Window -->
+                                        <polygon points="295,256 382,217 382,248 295,287" fill="#FEF3C7" class="lamp-glow"/>
+
+                                        <!-- ROOFTOP 5G MIMO PHASED ARRAY & DUAL ANTENNA -->
+                                        <g class="cursor-pointer" onclick="triggerHotspot('Rooftop 5G Phased Array', 'NR n41 (100MHz) + B3/B1 • RSRP -84 dBm • SINR 24.5 dB')">
+                                            <polygon points="278,162 365,198 292,232 205,195" fill="url(#mimoPanel)" stroke="#60A5FA" stroke-width="1.5"/>
+                                            <line x1="242" y1="178" x2="328" y2="215" stroke="#3B82F6" stroke-width="1" opacity="0.7"/>
+                                            <line x1="260" y1="170" x2="346" y2="207" stroke="#3B82F6" stroke-width="1" opacity="0.7"/>
+                                            <line x1="235" y1="208" x2="320" y2="172" stroke="#3B82F6" stroke-width="1" opacity="0.7"/>
+                                            <line x1="264" y1="220" x2="348" y2="184" stroke="#3B82F6" stroke-width="1" opacity="0.7"/>
+                                            <!-- Omni 5G Whip Antennas with Blinking Status LEDs -->
+                                            <line x1="222" y1="188" x2="222" y2="154" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>
+                                            <circle cx="222" cy="152" r="3.2" fill="#10B981" class="led-pulse"/>
+                                            <line x1="348" y1="188" x2="348" y2="154" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>
+                                            <circle cx="348" cy="152" r="3.2" fill="#FF5A1F" class="led-pulse"/>
+                                        </g>
+                                    </g>
+
+                                    <!-- ANIMATED 5G SIGNAL BEAMS & DATA PACKETS -->
+                                    <line x1="106" y1="66" x2="275" y2="188" stroke="#FF5A1F" stroke-width="2.8" stroke-linecap="round" class="rf-beam"/>
+                                    <line x1="106" y1="73" x2="270" y2="195" stroke="#10B981" stroke-width="2" stroke-linecap="round" class="rf-beam-reverse"/>
+                                    <!-- Animated Data Packet Dot -->
+                                    <circle r="3.8" fill="#FF5A1F">
+                                        <animateMotion dur="1.4s" repeatCount="indefinite" path="M106,66 L275,188"/>
+                                    </circle>
+
+                                    <!-- Foreground Lush Swaying Bushes & Trees -->
+                                    <g class="tree-sway-alt">
+                                        <circle cx="145" cy="335" r="24" fill="#16A34A"/>
+                                        <circle cx="168" cy="348" r="19" fill="#22C55E"/>
+                                        <circle cx="122" cy="346" r="18" fill="#15803D"/>
+                                    </g>
+                                    <g class="tree-sway">
+                                        <rect x="415" y="295" width="8" height="42" fill="#451A03"/>
+                                        <circle cx="418" cy="265" r="32" fill="#15803D"/>
+                                        <circle cx="440" cy="282" r="24" fill="#16A34A"/>
+                                        <circle cx="395" cy="285" r="22" fill="#22C55E"/>
+                                    </g>
+                                    <g>
+                                        <circle cx="335" cy="378" r="20" fill="#16A34A"/>
+                                        <circle cx="358" cy="370" r="17" fill="#EAB308"/>
+                                        <circle cx="312" cy="386" r="16" fill="#15803D"/>
+                                    </g>
+
+                                    <!-- INTERACTIVE FLOATING HOTSPOT PINS -->
+                                    <g class="cursor-pointer" onclick="triggerHotspot('Macro 5G gNodeB Tower', 'Cell ID 419082 • PCI 318 • Distance 420m • 4x4 MIMO')">
+                                        <circle cx="105" cy="64" r="13" fill="#FF5A1F" class="rf-ripple"/>
+                                        <circle cx="105" cy="64" r="6" fill="#FF5A1F" stroke="#FFFFFF" stroke-width="2"/>
+                                    </g>
+                                    <g class="cursor-pointer" onclick="triggerHotspot('Rooftop 5G MIMO Array', 'Downlink 486 Mbps • Uplink 74.2 Mbps • NR n41 Active')">
+                                        <circle cx="285" cy="192" r="14" fill="#10B981" class="rf-ripple-delay"/>
+                                        <circle cx="285" cy="192" r="6.5" fill="#10B981" stroke="#FFFFFF" stroke-width="2"/>
+                                    </g>
+                                    <g class="cursor-pointer" onclick="triggerHotspot('ImmortalWrt Wi-Fi 5GHz', 'SSID: ImmortalWrt • Channel 36 • 6 Clients Connected')">
+                                        <circle cx="228" cy="272" r="13" fill="#FF5A1F" class="rf-ripple"/>
+                                        <circle cx="228" cy="272" r="6" fill="#FF5A1F" stroke="#FFFFFF" stroke-width="2"/>
+                                    </g>
+                                </svg>
+
+                                <!-- VIEW B: INTERIOR CUTAWAY TWO-STORY SMART HOME & MI 6X POCKET MODEM DOCK -->
+                                <svg id="diorama-interior" viewBox="0 0 560 500" class="hidden w-full h-full house-float drop-shadow-[0_24px_32px_rgba(15,23,42,0.14)]">
+                                    <!-- Isometric Base Plinth -->
+                                    <polygon points="280,255 495,355 280,452 65,355" fill="#4ADE80"/>
+                                    <polygon points="65,355 280,452 280,470 65,373" fill="#E2E8F0"/>
+                                    <polygon points="280,452 495,355 495,373 280,470" fill="#CBD5E1"/>
+
+                                    <!-- Cutaway Back Walls -->
+                                    <polygon points="145,175 280,115 280,245 145,305" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+                                    <polygon points="280,115 415,175 415,305 280,245" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.5"/>
+
+                                    <!-- Upper Floor Cutaway Slab -->
+                                    <polygon points="280,245 415,305 280,365 145,305" fill="#FEF3C7" stroke="#E2E8F0" stroke-width="1.5"/>
+                                    <!-- Interior Partition Wall -->
+                                    <polygon points="245,130 245,260 335,300 335,170" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+                                    <!-- ROOM 1 (RIGHT UTILITY ROOM): GLOWING GREEN/ORANGE MI 6X POCKET MODEM & DOCK -->
+                                    <g class="cursor-pointer" onclick="triggerHotspot('MI 6X / wayne Pocket Modem Dock', 'Battery 95% (39.8°C) • ImmortalWrt 24.10.4 • Wi-Fi Ch. 36')">
+                                        <polygon points="282,122 410,178 410,298 282,242" fill="#10B981" opacity="0.18"/>
+                                        <!-- Pulsing Wi-Fi Coverage Rings in Utility Room -->
+                                        <circle cx="335" cy="182" r="24" fill="none" stroke="#10B981" stroke-width="1.8" class="rf-ripple"/>
+                                        <!-- Wall-Mounted 5G Repeater / Cradle -->
+                                        <polygon points="315,155 345,168 345,202 315,189" fill="#FFFFFF" stroke="#10B981" stroke-width="2"/>
+                                        <circle cx="330" cy="175" r="3" fill="#10B981" class="led-pulse"/>
+                                        <circle cx="330" cy="185" r="3" fill="#FF5A1F" class="led-pulse"/>
+                                        <!-- Floor Power Bank / UPS & Docker Host -->
+                                        <polygon points="355,215 390,230 390,275 355,260" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+                                        <line x1="362" y1="232" x2="383" y2="241" stroke="#10B981" stroke-width="2.5"/>
+                                        <line x1="362" y1="245" x2="383" y2="254" stroke="#FF5A1F" stroke-width="2.5"/>
+                                    </g>
+
+                                    <!-- ROOM 2 (LEFT STUDIO / BEDROOM): WORKSTATION & MESH NODE -->
+                                    <g class="cursor-pointer" onclick="triggerHotspot('Home Studio Workstation', 'MacBook Pro 16\" + Studio PC • 312.4 Mbps • Wi-Fi Ch. 36')">
+                                        <polygon points="150,304 245,262 332,301 238,344" fill="#FDE68A"/>
+                                        <polygon points="235,235 280,255 262,265 217,245" fill="#92400E"/>
+                                        <polygon points="246,214 270,225 270,242 246,231" fill="#1E293B" stroke="#FF5A1F" stroke-width="1.5"/>
+                                        <polygon points="168,265 215,244 245,258 198,279" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+                                        <polygon points="168,265 198,279 198,292 168,278" fill="#FB923C"/>
+                                    </g>
+
+                                    <!-- LOWER LEVEL LIVING ROOM -->
+                                    <g class="cursor-pointer" onclick="triggerHotspot('Ground Floor Living Lounge', 'OLED Smart TV + IoT Hub • 6 Devices Online • ImmortalWrt')">
+                                        <polygon points="150,310 280,368 280,425 150,367" fill="#FDBA74" opacity="0.88"/>
+                                        <polygon points="280,368 410,310 410,367 280,425" fill="#FED7AA" opacity="0.88"/>
+                                        <polygon points="215,365 265,388 250,398 200,375" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+                                    </g>
+
+                                    <!-- ANIMATED INDOOR WI-FI 5GHz & LAN DISTRIBUTION LINES -->
+                                    <line x1="330" y1="185" x2="258" y2="230" stroke="#10B981" stroke-width="2.5" class="rf-beam"/>
+                                    <line x1="330" y1="190" x2="245" y2="375" stroke="#FF5A1F" stroke-width="2.5" class="rf-beam"/>
+                                    <circle r="3.5" fill="#10B981">
+                                        <animateMotion dur="1.1s" repeatCount="indefinite" path="M330,185 L258,230"/>
+                                    </circle>
+                                    <circle r="3.5" fill="#FF5A1F">
+                                        <animateMotion dur="1.5s" repeatCount="indefinite" path="M330,190 L245,375"/>
+                                    </circle>
+
+                                    <!-- Framing Swaying Trees -->
+                                    <g class="tree-sway">
+                                        <circle cx="115" cy="275" r="30" fill="#16A34A"/>
+                                        <circle cx="95" cy="292" r="22" fill="#22C55E"/>
+                                    </g>
+                                    <g class="tree-sway-alt">
+                                        <circle cx="445" cy="275" r="32" fill="#15803D"/>
+                                        <circle cx="465" cy="295" r="22" fill="#16A34A"/>
+                                    </g>
+                                </svg>
+                            </div>
+
+                            <!-- Floating Quick Metric Chips Overlaid on House -->
+                            <div onclick="triggerHotspot('5G NR Throughput', 'Peak 680 Mbps • Avg 486 Mbps • Low Jitter 1.4ms')" class="cursor-pointer absolute top-6 right-1 sm:right-3 glass-card px-3 py-2 rounded-2xl shadow-spatial border border-white/80 dark:border-zinc-700/70">
+                                <div class="text-[10px] text-slate-400 font-medium">5G Peak Rate</div>
+                                <div class="text-xs sm:text-sm font-extrabold font-mono text-slate-900 dark:text-white">680 <span class="text-[10px] font-normal text-coral-500">Mbps</span></div>
+                            </div>
+
+                            <div onclick="triggerHotspot('Pocket Modem Battery', '95% Remaining • 39.8 °C • Snapdragon 660')" class="cursor-pointer absolute bottom-6 left-1 sm:left-3 glass-card px-3 py-2 rounded-2xl shadow-spatial border border-white/80 dark:border-zinc-700/70">
+                                <div class="text-[10px] text-slate-400 font-medium">Modem Battery</div>
+                                <div class="text-xs sm:text-sm font-extrabold font-mono text-emerald-600 dark:text-emerald-400">95% <span class="text-[10px] font-normal text-slate-400">39.8°C</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT COLUMN (3 COLS): TOWER & RF CONDITIONS + QUICK ACTIONS DRAWER -->
+                    <div class="lg:col-span-3 space-y-4 z-20 min-w-0">
+                        
+                        <!-- Tower & RF Conditions Card (ModemManager / Wayne Radio Cache) -->
+                        <div class="glass-card rounded-[26px] p-4 sm:p-5 shadow-spatial space-y-3.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-slate-900 dark:text-white truncate">LTE / 5G Radio Cache</span>
+                                <button onclick="syncRadioCache()" class="w-6 h-6 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white flex items-center justify-center text-slate-500 transition shrink-0" title="Refresh ModemManager Cache">
+                                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+
+                            <!-- Main RSRP Big Readout + Right Micro-Stats -->
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-10 h-10 rounded-2xl bg-coral-500/15 text-coral-500 flex items-center justify-center shrink-0">
+                                        <i data-lucide="signal" class="w-5 h-5"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-xl sm:text-2xl font-extrabold font-mono tracking-tight text-slate-900 dark:text-white">
+                                            <span id="cond-rsrp">-84</span><span class="text-[11px] font-normal text-slate-400 ml-0.5">dBm</span>
+                                        </div>
+                                        <div class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">ModemManager OK</div>
+                                    </div>
+                                </div>
+
+                                <!-- Right Mini Telemetry Rows (From Screenshot 3: RSRP, RSRQ, RSSI, SNR) -->
+                                <div class="text-[10px] font-mono space-y-1 text-right shrink-0">
+                                    <div class="flex justify-between gap-2">
+                                        <span class="text-slate-400">SNR</span>
+                                        <span id="cond-sinr" class="font-bold text-slate-800 dark:text-slate-200">24.5 dB</span>
+                                    </div>
+                                    <div class="flex justify-between gap-2">
+                                        <span class="text-slate-400">RSRQ</span>
+                                        <span class="font-bold text-slate-800 dark:text-slate-200">-9.0 dB</span>
+                                    </div>
+                                    <div class="flex justify-between gap-2">
+                                        <span class="text-slate-400">RSSI</span>
+                                        <span class="font-bold text-slate-800 dark:text-slate-200">-54 dBm</span>
+                                    </div>
+                                    <div class="flex justify-between gap-2">
+                                        <span class="text-slate-400">Ping</span>
+                                        <span id="cond-ping" class="font-bold text-coral-500">13 ms</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Active Carrier Bands (3CA) -->
+                            <div class="pt-2.5 border-t border-slate-200/70 dark:border-zinc-800">
+                                <div class="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-2">
+                                    <span class="font-semibold">Serving Cell (3CA)</span>
+                                    <span class="font-mono">PCI 318</span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1.5 text-center">
+                                    <div class="p-1.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.03] dark:border-white/[0.04]">
+                                        <div class="text-[9px] font-mono text-slate-400">PCC</div>
+                                        <div class="text-xs font-mono font-bold text-slate-900 dark:text-white">B3</div>
+                                        <div class="text-[9px] font-mono text-coral-500">20M</div>
+                                    </div>
+                                    <div class="p-1.5 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.03] dark:border-white/[0.04]">
+                                        <div class="text-[9px] font-mono text-slate-400">SCC1</div>
+                                        <div class="text-xs font-mono font-bold text-slate-900 dark:text-white">B1</div>
+                                        <div class="text-[9px] font-mono text-coral-500">15M</div>
+                                    </div>
+                                    <div class="p-1.5 rounded-xl bg-coral-500 text-white shadow-coral">
+                                        <div class="text-[9px] font-mono text-coral-100">5G NR</div>
+                                        <div class="text-xs font-mono font-bold">n41</div>
+                                        <div class="text-[9px] font-mono text-coral-100">100M</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- QUICK ACTIONS CARD (DIRECTLY MODELED ON SCREENSHOT 2!) -->
+                        <div class="glass-card rounded-[26px] p-4 shadow-spatial space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-900 dark:text-white">Quick Actions</span>
+                                <span class="text-[10px] font-mono text-slate-400">Device Control</span>
+                            </div>
+
+                            <!-- 2-Column Interactive Quick Action Grid (Screenshot 2 Match) -->
+                            <div id="quick-actions-grid" class="grid grid-cols-2 gap-2">
+                                <!-- Rendered via JS for live interactive toggles -->
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- BOTTOM ROW: FIXED DOT-MATRIX CHART + MONTHLY DATA BALANCE -->
+                <!-- (ZERO HORIZONTAL OVERFLOW ON PHONE 390px!)                -->
+                <!-- ========================================================= -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
+
+                    <!-- BOTTOM-LEFT (6 COLS): DOT-MATRIX SIGNAL & THROUGHPUT EFFICIENCY -->
+                    <div class="lg:col-span-6 glass-card rounded-[28px] p-4 sm:p-6 shadow-spatial flex flex-col justify-between overflow-hidden min-w-0">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-900 dark:text-white truncate">Signal & Throughput Efficiency</div>
+                                <div class="flex items-baseline gap-2 mt-1 flex-wrap">
+                                    <span id="dot-eff-val" class="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 dark:text-white">94.8%</span>
+                                    <span class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">↑ 3.2%</span>
+                                    <span id="dot-hover-info" class="text-[11px] font-mono text-coral-500"></span>
+                                </div>
+                            </div>
+                            <button onclick="switchTab('radio')" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white flex items-center justify-center text-slate-500 transition shrink-0">
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Responsive Dot-Matrix Equalizer Chart (CSS Grid 16 cols on mobile, 24 cols on sm+ so it NEVER clips!) -->
+                        <div id="dot-matrix-container" class="my-3 h-28 w-full grid grid-cols-16 sm:grid-cols-24 items-end gap-1 sm:gap-1.5 overflow-hidden">
+                            <!-- Generated dynamically via JS -->
+                        </div>
+
+                        <!-- Time Axis Labels -->
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 pt-1.5 border-t border-slate-200/60 dark:border-zinc-800">
+                            <span>06:00</span>
+                            <span>09:00</span>
+                            <span>12:00</span>
+                            <span>15:00</span>
+                            <span>18:00</span>
+                            <span>21:00</span>
+                        </div>
+                    </div>
+
+                    <!-- BOTTOM-RIGHT (6 COLS): MONTHLY DATA BALANCE RING + 4 SEGMENTED TICK BARS -->
+                    <div class="lg:col-span-6 glass-card rounded-[28px] p-4 sm:p-6 shadow-spatial flex flex-col justify-between overflow-hidden min-w-0">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-900 dark:text-white">Monthly Data Balance</span>
+                            <button onclick="showToast('Quota synced via *888# ModemManager', 'info')" class="w-7 h-7 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white flex items-center justify-center text-slate-500 transition shrink-0">
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Clean Stack on Mobile (<640px), Side-by-Side on sm+ (Fixes text overlapping circle stroke in Picture 1!) -->
+                        <div class="flex flex-col sm:flex-row items-center gap-5">
+                            <!-- Left Circular Ring Gauge -->
+                            <div class="w-32 h-32 sm:w-36 sm:h-36 shrink-0 flex items-center justify-center relative">
+                                <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                                    <circle cx="60" cy="60" r="48" fill="none" stroke="currentColor" stroke-width="9" class="text-slate-100 dark:text-zinc-800"/>
+                                    <circle cx="60" cy="60" r="48" fill="none" stroke="#FF5A1F" stroke-width="9" stroke-dasharray="301.6" stroke-dashoffset="120" stroke-linecap="round"/>
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+                                    <span class="text-lg sm:text-xl font-extrabold font-mono text-slate-900 dark:text-white leading-none">142.6<span class="text-[10px] font-normal text-slate-400">GB</span></span>
+                                    <span class="text-[9px] text-slate-400 mt-1">Total Consumed</span>
+                                </div>
+                            </div>
+
+                            <!-- Right 4 Segmented Tick-Bar Rows -->
+                            <div class="w-full flex-1 min-w-0 space-y-2.5" id="tick-balance-bars">
+                                <!-- Rendered via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- ========================================================= -->
+                <!-- HARDWARE TELEMETRY STRIP: CPU, MEMORY & PARTITIONS        -->
+                <!-- (DIRECTLY FROM SCREENSHOTS 4, 5 & 6)                      -->
+                <!-- ========================================================= -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                    <!-- CPU & Temperature Card (Screenshot 4) -->
+                    <div onclick="switchTab('system')" class="glass-card rounded-[26px] p-4 sm:p-5 shadow-spatial hover:border-coral-500/40 transition cursor-pointer space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-900 dark:text-white">CPU & Temperature</span>
+                            <span class="text-[10px] font-mono text-emerald-500 font-bold">8/8 cores</span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span id="hw-cpu-pct" class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">1.6%</span>
+                            <span id="hw-cpu-temp" class="text-xs font-mono text-slate-500 dark:text-slate-400">43.0 °C • SD660</span>
+                        </div>
+                        <!-- 8 Core Mini Bars (0..7) -->
+                        <div class="grid grid-cols-4 gap-1.5 pt-1 text-[9px] font-mono text-slate-400">
+                            <div class="flex items-center gap-1"><span>0</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-1/4"></div></div></div>
+                            <div class="flex items-center gap-1"><span>1</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-1/6"></div></div></div>
+                            <div class="flex items-center gap-1"><span>2</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-1/5"></div></div></div>
+                            <div class="flex items-center gap-1"><span>3</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-1/6"></div></div></div>
+                            <div class="flex items-center gap-1"><span>4</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-1/12"></div></div></div>
+                            <div class="flex items-center gap-1"><span>5</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-1/12"></div></div></div>
+                            <div class="flex items-center gap-1"><span>6</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-1/6"></div></div></div>
+                            <div class="flex items-center gap-1"><span>7</span><div class="flex-1 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-1/12"></div></div></div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 truncate">4× 1843 MHz + 4× 2208 MHz</div>
+                    </div>
+
+                    <!-- Memory Card (Screenshot 4 & 6) -->
+                    <div onclick="switchTab('system')" class="glass-card rounded-[26px] p-4 sm:p-5 shadow-spatial hover:border-coral-500/40 transition cursor-pointer space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-900 dark:text-white">Memory (RAM)</span>
+                            <span class="text-[10px] font-mono text-emerald-500 font-bold">3.33 GiB Free</span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">10.8%</span>
+                            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">392 MiB / 3.55 GiB</span>
+                        </div>
+                        <div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div class="h-full bg-coral-500 rounded-full" style="width: 11%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400">
+                            <span>Buffered: 3.91 MiB</span>
+                            <span>Cached: 208.6 MiB</span>
+                        </div>
+                    </div>
+
+                    <!-- System Storage & Firmware Partitions (Screenshot 4 & 6) -->
+                    <div onclick="switchTab('system')" class="glass-card rounded-[26px] p-4 sm:p-5 shadow-spatial hover:border-coral-500/40 transition cursor-pointer space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-900 dark:text-white">System Storage</span>
+                            <span class="text-[10px] font-mono text-slate-400">4.9 GiB free</span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">9.2%</span>
+                            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">538.5 MiB / 5.74 GiB</span>
+                        </div>
+                        <div class="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div class="h-full bg-emerald-500 rounded-full" style="width: 9.2%"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] font-mono text-slate-400 truncate">
+                            <span>/mnt/wayne-userdata: 48.2G</span>
+                            <span>Modem FW: 55%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MOBILE-ONLY 2x2 SMART DEVICE TILES -->
+                <div class="md:hidden space-y-2.5 pt-1">
+                    <div class="flex items-center justify-between px-1">
+                        <span class="text-xs font-bold text-slate-900 dark:text-white">Connected Wi-Fi Clients</span>
+                        <button onclick="switchTab('devices')" class="text-[11px] font-semibold text-coral-500">Manage All</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3" id="mobile-2x2-tiles">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 2: 5G/LTE RADIO & BAND LOCKING                           -->
+            <!-- ============================================================= -->
+            <div id="view-radio" class="tab-panel hidden view-fade px-4 sm:px-8 py-4 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">5G/LTE Radio & Band Locking</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">ModemManager / Wayne radio cache • Select 4G LTE anchor & 5G NR carriers.</p>
+                    </div>
+                    <button onclick="applyBandSelection()" class="px-5 py-2.5 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-xs font-bold shadow-coral flex items-center gap-2 transition">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>Apply Band Lock</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <!-- 4G LTE Bands -->
+                    <div class="glass-card rounded-[28px] p-6 shadow-spatial space-y-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-slate-900 dark:text-white">4G LTE Anchor Bands</span>
+                            <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300">FDD / TDD</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="B1" checked class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">LTE B1</div>
+                                        <div class="text-[10px] text-slate-400">2100 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-emerald-500 font-bold">SCC1</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="B3" checked class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">LTE B3</div>
+                                        <div class="text-[10px] text-slate-400">1800 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-coral-500 font-bold">PCC</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="B8" class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">LTE B8</div>
+                                        <div class="text-[10px] text-slate-400">900 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">Idle</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="B40" class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">LTE B40</div>
+                                        <div class="text-[10px] text-slate-400">2300 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">Idle</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 5G NR Bands -->
+                    <div class="glass-card rounded-[28px] p-6 shadow-spatial space-y-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-slate-900 dark:text-white">5G NR Sub-6GHz Carriers</span>
+                            <span class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-coral-500/15 text-coral-600 dark:text-coral-400 font-bold">EN-DC</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="n1" class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">NR n1</div>
+                                        <div class="text-[10px] text-slate-400">2100 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">Idle</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="n40" class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">NR n40</div>
+                                        <div class="text-[10px] text-slate-400">2300 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">Idle</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-coral-500/10 border border-coral-500/30 flex items-center justify-between cursor-pointer">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="n41" checked class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono text-coral-600 dark:text-coral-400">NR n41</div>
+                                        <div class="text-[10px] text-slate-500">2600 MHz • 100M</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-coral-600 dark:text-coral-400 font-bold">Active</span>
+                            </label>
+                            <label class="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-black/[0.04] dark:border-white/[0.05] flex items-center justify-between cursor-pointer hover:border-coral-500 transition">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" value="n78" class="band-chk accent-coral-500 w-4 h-4">
+                                    <div>
+                                        <div class="text-xs font-bold font-mono">NR n78</div>
+                                        <div class="text-[10px] text-slate-400">3500 MHz</div>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-mono text-slate-400">Idle</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 3: BANDS & CA (NEIGHBOR CELL PCI SCANNER)                -->
+            <!-- ============================================================= -->
+            <div id="view-bands" class="tab-panel hidden view-fade px-4 sm:px-8 py-4 space-y-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Carrier Aggregation & Cell PCI Lock</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Lock your modem to a specific Physical Cell ID (PCI) and ARFCN to avoid congested sectors.</p>
+                    </div>
+                    <button onclick="showToast('Neighbor tower scan refreshed', 'info')" class="px-4 py-2 rounded-full bg-white dark:bg-zinc-800 text-xs font-semibold shadow-2xs border border-black/[0.05] dark:border-white/[0.06]">
+                        Scan Towers
+                    </button>
+                </div>
+
+                <div class="glass-card rounded-[28px] p-5 sm:p-6 shadow-spatial overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-200/70 dark:border-zinc-800 text-slate-400 font-mono">
+                                <th class="pb-3">Mode</th>
+                                <th class="pb-3">Band</th>
+                                <th class="pb-3">PCI</th>
+                                <th class="pb-3">ARFCN</th>
+                                <th class="pb-3">RSRP</th>
+                                <th class="pb-3">SINR</th>
+                                <th class="pb-3 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200/50 dark:divide-zinc-800/70 font-mono">
+                            <tr>
+                                <td class="py-3.5"><span class="px-2.5 py-1 rounded-full bg-coral-500 text-white font-sans font-bold text-[10px]">5G NR</span></td>
+                                <td class="py-3.5 font-bold">n41 (100M)</td>
+                                <td class="py-3.5">318</td>
+                                <td class="py-3.5">518598</td>
+                                <td class="py-3.5 text-emerald-600 dark:text-emerald-400">-84 dBm</td>
+                                <td class="py-3.5">24.5 dB</td>
+                                <td class="py-3.5 text-right font-sans text-slate-400">Serving NR</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5"><span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-sans font-bold text-[10px]">4G LTE</span></td>
+                                <td class="py-3.5 font-bold">B3 (20M)</td>
+                                <td class="py-3.5">104</td>
+                                <td class="py-3.5">1850</td>
+                                <td class="py-3.5 text-emerald-600 dark:text-emerald-400">-81 dBm</td>
+                                <td class="py-3.5">21.8 dB</td>
+                                <td class="py-3.5 text-right font-sans text-slate-400">Serving PCC</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5"><span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 font-sans font-bold text-[10px]">4G LTE</span></td>
+                                <td class="py-3.5 font-bold">B3 (20M)</td>
+                                <td class="py-3.5">412</td>
+                                <td class="py-3.5">1850</td>
+                                <td class="py-3.5 text-amber-500">-93 dBm</td>
+                                <td class="py-3.5">14.2 dB</td>
+                                <td class="py-3.5 text-right">
+                                    <button onclick="showToast('Locked to PCI 412 (EARFCN 1850)', 'success')" class="font-sans px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-[11px] hover:bg-coral-500 hover:text-white transition">Lock PCI</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 4: DEVICES (WI-FI IMMORTALWRT CLIENTS)                   -->
+            <!-- ============================================================= -->
+            <div id="view-devices" class="tab-panel hidden view-fade px-4 sm:px-8 py-4 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Connected Smart-Home Devices</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">6 active clients on SSID <strong class="text-slate-900 dark:text-white">ImmortalWrt</strong> • Channel 36 (5 GHz).</p>
+                    </div>
+                    <span class="px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold">LAN 192.168.1.1</span>
+                </div>
+
+                <div id="devices-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- Rendered dynamically by JS -->
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 5: SMS & AT CONSOLE                                      -->
+            <!-- ============================================================= -->
+            <div id="view-sms" class="tab-panel hidden view-fade px-4 sm:px-8 py-4 space-y-5">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Carrier USSD, SMS & Serial AT Console</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Execute USSD balance checks or run direct AT commands on ModemManager / SMD port.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <!-- USSD & SMS (5 Cols) -->
+                    <div class="lg:col-span-5 glass-card rounded-[28px] p-5 shadow-spatial space-y-4">
+                        <div class="text-xs font-bold text-slate-900 dark:text-white">Quick USSD Dialer</div>
+                        <div class="flex gap-2">
+                            <input id="ussd-input" type="text" value="*888#" class="flex-1 px-4 py-2 rounded-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 font-mono text-xs focus:outline-none focus:border-coral-500">
+                            <button onclick="runUssd()" class="px-5 py-2 rounded-full bg-coral-500 hover:bg-coral-600 text-white text-xs font-bold shadow-coral transition">Send</button>
+                        </div>
+                        <div id="ussd-output" class="p-3.5 rounded-2xl bg-slate-900 text-emerald-400 font-mono text-[11px] leading-relaxed">
+                            Telkomsel Hyper 5G: Remaining quota 157.4 GB valid until 30 Dec 2026.
+                        </div>
+                    </div>
+
+                    <!-- Serial AT Console (7 Cols) -->
+                    <div class="lg:col-span-7 glass-card rounded-[28px] p-5 shadow-spatial space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-900 dark:text-white">AT Serial Terminal</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button onclick="execAt('AT+QCAINFO')" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white text-[10px] font-mono transition">AT+QCAINFO</button>
+                                <button onclick="execAt('AT+CSQ')" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white text-[10px] font-mono transition">AT+CSQ</button>
+                                <button onclick="execAt('AT+QTEMP')" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 hover:bg-coral-500 hover:text-white text-[10px] font-mono transition">AT+QTEMP</button>
+                            </div>
+                        </div>
+                        <div id="at-log" class="h-44 overflow-y-auto p-3.5 rounded-2xl bg-zinc-950 text-emerald-400 font-mono text-[11px] space-y-2">
+                            <div class="text-zinc-500"># Connected to MI 6X / wayne ModemManager (/dev/smd8)</div>
+                            <div><span class="text-coral-400">&gt; AT+QCAINFO</span><br>+QCAINFO: "PCC",1850,100,"LTE BAND 3",1,104,-81,-9,-54,22<br>+QCAINFO: "SCC",518598,12,"NR5G BAND 41",318<br>OK</div>
+                        </div>
+                        <form onsubmit="event.preventDefault(); submitAtInput();" class="flex gap-2">
+                            <input id="at-input" type="text" placeholder="Type AT command..." class="flex-1 px-4 py-2 rounded-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 font-mono text-xs focus:outline-none focus:border-coral-500">
+                            <button type="submit" class="px-5 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold">Run</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- VIEW 6: SYSTEM & IMMORTALWRT DIAGNOSTICS (SCREENSHOTS 4, 5, 6)-->
+            <!-- ============================================================= -->
+            <div id="view-system" class="tab-panel hidden view-fade px-4 sm:px-8 py-4 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">ImmortalWrt System, Partitions & Quick Actions</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">MI 6X / wayne • Qualcomm Snapdragon 660 • LuCI openwrt-24.10</p>
+                    </div>
+                    <button onclick="openRebootModal()" class="px-4 py-2 rounded-full bg-coral-500 text-white text-xs font-bold shadow-coral">Restart Device</button>
+                </div>
+
+                <!-- Full System Spec Table (Exact Match to Screenshot 5) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div class="lg:col-span-7 glass-card rounded-[28px] p-5 sm:p-6 shadow-spatial space-y-2 text-xs">
+                        <div class="text-sm font-bold text-slate-900 dark:text-white mb-2">System Information</div>
+                        <div class="divide-y divide-slate-200/60 dark:divide-zinc-800 font-mono">
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Hostname</span><span class="font-bold text-right">ImmortalWrt</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Model</span><span class="font-bold text-right">MI 6X / wayne</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">SoC</span><span class="font-bold text-right">Qualcomm Snapdragon 660</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">CPU Topology</span><span class="font-bold text-right">8 cores • 4×1843MHz + 4×2208MHz</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Target Platform</span><span class="font-bold text-right">armsr/armv8</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Firmware Version</span><span class="font-bold text-right">ImmortalWrt 24.10.4 r33602-e717d133ed6d</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Kernel Version</span><span class="font-bold text-right">4.19.325-LKGeek-devhamid-remastered</span></div>
+                            <div class="flex justify-between py-2 gap-3"><span class="text-slate-400">Load Average</span><span class="font-bold text-emerald-500 text-right">1.21, 1.09, 0.57</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Storage Mounts & Partitions (Exact Match to Screenshot 6) -->
+                    <div class="lg:col-span-5 glass-card rounded-[28px] p-5 sm:p-6 shadow-spatial space-y-3.5 text-xs font-mono">
+                        <div class="text-sm font-sans font-bold text-slate-900 dark:text-white">Storage & Mount Points</div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-[11px]"><span>/mnt/wayne-userdata</span><span class="text-slate-400">959.96 MiB / 48.17 GiB (1%)</span></div>
+                            <div class="h-2 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-[3%]"></div></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-[11px]"><span>/mnt/wayne-modem-firmware</span><span class="text-slate-400">107.11 MiB / 191.92 MiB (55%)</span></div>
+                            <div class="h-2 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-coral-500 w-[55%]"></div></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-[11px]"><span>/opt/docker</span><span class="text-slate-400">538.54 MiB / 5.74 GiB (9%)</span></div>
+                            <div class="h-2 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-[9%]"></div></div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between text-[11px]"><span>Temp space (/tmp)</span><span class="text-slate-400">488.00 KiB / 1.77 GiB (0%)</span></div>
+                            <div class="h-2 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 w-[1%]"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- MOBILE BOTTOM DOCK NAVIGATION (<768px OR PHONE FRAME)         -->
+            <!-- ============================================================= -->
+            <nav id="mobile-dock" class="md:hidden fixed bottom-3 left-4 right-4 z-40 rounded-full bg-white/95 dark:bg-obsidianCard/95 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] shadow-2xl px-2 py-2 flex items-center justify-around">
+                <button onclick="switchTab('overview')" data-tab="overview" class="mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-coral-500 font-bold text-[10px]">
+                    <i data-lucide="home" class="w-4 h-4"></i>
+                    <span>Home</span>
+                </button>
+                <button onclick="switchTab('radio')" data-tab="radio" class="mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-slate-400 font-medium text-[10px]">
+                    <i data-lucide="radio" class="w-4 h-4"></i>
+                    <span>5G Radio</span>
+                </button>
+                <button onclick="switchTab('devices')" data-tab="devices" class="mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-slate-400 font-medium text-[10px]">
+                    <i data-lucide="wifi" class="w-4 h-4"></i>
+                    <span>Wi-Fi</span>
+                </button>
+                <button onclick="switchTab('system')" data-tab="system" class="mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-slate-400 font-medium text-[10px]">
+                    <i data-lucide="cpu" class="w-4 h-4"></i>
+                    <span>System</span>
+                </button>
+            </nav>
+
+        </div>
+    </div>
+
+    <!-- REBOOT / POWER MODAL -->
+    <div id="reboot-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-obsidianCard rounded-[28px] max-w-sm w-full p-6 shadow-2xl border border-black/[0.05] dark:border-white/[0.08] space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-coral-500/15 text-coral-500 flex items-center justify-center">
+                    <i data-lucide="power" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 id="modal-title" class="font-bold text-sm text-slate-900 dark:text-white">Restart ImmortalWrt (MI 6X)?</h3>
+                    <p id="modal-desc" class="text-xs text-slate-500 dark:text-slate-400">Re-establishes ModemManager & Wi-Fi 5GHz in ~25s.</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeRebootModal()" class="px-4 py-2 rounded-full bg-slate-100 dark:bg-zinc-800 text-xs font-semibold">Cancel</button>
+                <button onclick="confirmReboot()" class="px-5 py-2 rounded-full bg-coral-500 text-white text-xs font-bold shadow-coral">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toast-box" class="fixed bottom-16 md:bottom-6 right-5 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <script>
+        lucide.createIcons();
+
+        let darkTheme = false;
+        let liveSim = true;
+        let dioramaEvening = false;
+        let batCharging = false;
+
+        // Quick Actions State (Directly modeled after Screenshot 2)
+        const quickActions = [
+            { id: 'airplane', title: 'Airplane mode', subOn: 'On', subOff: 'Off', active: false, icon: 'plane' },
+            { id: 'mobile', title: 'Mobile data', subOn: '5G Active', subOff: 'Unavailable', active: true, icon: 'radio' },
+            { id: 'wifi', title: 'Wi-Fi', subOn: 'On • Ch.36', subOff: 'Off', active: true, icon: 'wifi' },
+            { id: 'bt', title: 'Bluetooth', subOn: 'On', subOff: 'Off', active: false, icon: 'bluetooth' },
+            { id: 'back_torch', title: 'Back flashlight', subOn: 'On', subOff: 'Off', active: false, icon: 'flashlight' },
+            { id: 'front_torch', title: 'Front flashlight', subOn: 'On', subOff: 'Off', active: false, icon: 'sun' },
+            { id: 'sim', title: 'Switch SIM', subOn: 'SIM 1 • 5G', subOff: 'SIM 2 • LTE', active: true, icon: 'sim-card' },
+            { id: 'restart', title: 'Restart', subOn: 'Reboot device', subOff: 'Reboot device', active: false, icon: 'rotate-ccw', isAction: true }
+        ];
+
+        const smartDevices = [
+            { name: 'MacBook Pro 16"', room: 'Home Studio', rate: '312.4 Mbps', conn: 'Wi-Fi 5GHz', active: true, icon: 'laptop' },
+            { name: 'Studio Workstation', room: 'Home Studio', rate: '124.0 Mbps', conn: 'USB RNDIS', active: false, icon: 'monitor' },
+            { name: 'OLED Smart TV', room: 'Living Lounge', rate: '28.5 Mbps', conn: 'Wi-Fi 5GHz', active: false, icon: 'tv' },
+            { name: 'iPhone 16 Pro', room: 'Master Suite', rate: '21.1 Mbps', conn: 'Wi-Fi 5GHz', active: false, icon: 'smartphone' },
+            { name: 'Mesh Node 02', room: 'Upper Hall', rate: 'Backhaul OK', conn: 'Ch. 36 Link', active: false, icon: 'wifi' },
+            { name: 'Docker Host', room: '/opt/docker', rate: '9% Used', conn: 'Local Container', active: false, icon: 'server' }
+        ];
+
+        // 1. RENDER QUICK ACTIONS GRID (SCREENSHOT 2 INTERACTIVE TILES)
+        function renderQuickActions() {
+            const grid = document.getElementById('quick-actions-grid');
+            if (!grid) return;
+            grid.innerHTML = quickActions.map((qa, idx) => `
+                <button onclick="toggleQuickAction(${idx})" class="text-left p-2.5 rounded-2xl transition-all flex flex-col justify-between min-h-[58px] border ${
+                    qa.active
+                        ? 'bg-coral-500 text-white border-coral-500 shadow-coral'
+                        : 'bg-white/75 dark:bg-zinc-900/75 text-slate-900 dark:text-white border-black/[0.04] dark:border-white/[0.05] hover:border-coral-500/40'
+                }">
+                    <div class="flex items-center justify-between w-full gap-1">
+                        <span class="text-[11px] font-bold truncate">${qa.title}</span>
+                        <i data-lucide="${qa.icon}" class="w-3.5 h-3.5 shrink-0 ${qa.active ? 'text-white' : 'text-slate-400'}"></i>
+                    </div>
+                    <span class="text-[10px] font-mono mt-1 truncate ${qa.active ? 'text-coral-100' : 'text-slate-400'}">
+                        ${qa.active ? qa.subOn : qa.subOff}
+                    </span>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function toggleQuickAction(idx) {
+            const qa = quickActions[idx];
+            if (qa.id === 'restart') {
+                openRebootModal('Restart ImmortalWrt (MI 6X)?', 'Re-establishes ModemManager & Wi-Fi 5GHz in ~25s.');
+                return;
+            }
+            qa.active = !qa.active;
+            if (qa.id === 'airplane' && qa.active) {
+                quickActions.find(x => x.id === 'mobile').active = false;
+                quickActions.find(x => x.id === 'wifi').active = false;
+            } else if (qa.id === 'airplane' && !qa.active) {
+                quickActions.find(x => x.id === 'mobile').active = true;
+                quickActions.find(x => x.id === 'wifi').active = true;
+            }
+            renderQuickActions();
+            showToast(`${qa.title}: ${qa.active ? qa.subOn : qa.subOff}`, qa.active ? 'success' : 'info');
+        }
+
+        // 2. INTERACTIVE 3D TILT & DAY/NIGHT DIORAMA CONTROLS
+        function handleDioramaTilt(e) {
+            const stage = document.getElementById('diorama-stage');
+            const layer = document.getElementById('diorama-tilt-layer');
+            if (!stage || !layer) return;
+            const rect = stage.getBoundingClientRect();
+            const x = (e.clientX - rect.left) / rect.width - 0.5;
+            const y = (e.clientY - rect.top) / rect.height - 0.5;
+            layer.style.transform = `rotateY(${(x * 12).toFixed(2)}deg) rotateX(${(-y * 10).toFixed(2)}deg)`;
+        }
+
+        function resetDioramaTilt() {
+            const layer = document.getElementById('diorama-tilt-layer');
+            if (layer) layer.style.transform = 'rotateY(0deg) rotateX(0deg)';
+        }
+
+        function toggleDioramaAmbience() {
+            dioramaEvening = !dioramaEvening;
+            const halo = document.getElementById('house-sky-halo');
+            const icon = document.getElementById('diorama-sky-icon');
+            const text = document.getElementById('diorama-sky-text');
+            if (dioramaEvening) {
+                if (halo) { halo.setAttribute('fill', '#6366F1'); halo.setAttribute('opacity', '0.24'); }
+                icon.setAttribute('data-lucide', 'moon-star');
+                text.textContent = 'Evening';
+                showToast('Evening warm window glow enabled', 'info');
+            } else {
+                if (halo) { halo.setAttribute('fill', '#FF8A4C'); halo.setAttribute('opacity', '0.11'); }
+                icon.setAttribute('data-lucide', 'sun');
+                text.textContent = 'Daylight';
+                showToast('Daylight studio ambience enabled', 'info');
+            }
+            lucide.createIcons();
+        }
+
+        function toggleBatteryCharge() {
+            batCharging = !batCharging;
+            const pill = document.getElementById('bat-state-pill');
+            if (batCharging) {
+                pill.textContent = 'Charging • USB-C';
+                pill.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-coral-500/15 text-coral-600 dark:text-coral-400';
+                showToast('USB-C PD Charging active on MI 6X', 'success');
+            } else {
+                pill.textContent = 'Discharging';
+                pill.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+                showToast('Running on internal 3010mAh battery', 'info');
+            }
+        }
+
+        function syncRadioCache() {
+            showToast('Refreshing ModemManager / Wayne radio cache...', 'info');
+        }
+
+        // 3. TAB SWITCHING
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+            const target = document.getElementById(`view-${tabId}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.top-pill').forEach(btn => {
+                const isMatch = btn.getAttribute('data-tab') === tabId;
+                btn.className = isMatch
+                    ? 'top-pill px-4 py-1.5 rounded-full text-xs font-semibold bg-coral-500 text-white shadow-coral transition-all'
+                    : 'top-pill px-4 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all';
+            });
+
+            document.querySelectorAll('.mob-pill').forEach(btn => {
+                const isMatch = btn.getAttribute('data-tab') === tabId;
+                btn.className = isMatch
+                    ? 'mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-coral-500 font-bold text-[10px]'
+                    : 'mob-pill flex flex-col items-center gap-0.5 px-3 py-1 rounded-full text-slate-400 font-medium text-[10px]';
+            });
+        }
+
+        // 4. ISOMETRIC HOUSE VIEW SWITCHER
+        function setHouseMode(mode) {
+            const ext = document.getElementById('diorama-exterior');
+            const int = document.getElementById('diorama-interior');
+            const btnExt = document.getElementById('btn-house-exterior');
+            const btnInt = document.getElementById('btn-house-interior');
+            const railExt = document.getElementById('rail-exterior');
+            const railInt = document.getElementById('rail-interior');
+
+            if (mode === 'exterior') {
+                ext.classList.remove('hidden');
+                int.classList.add('hidden');
+                btnExt.className = 'px-3 py-1.5 rounded-full text-xs font-semibold bg-coral-500 text-white shadow-coral flex items-center gap-1.5 transition';
+                btnInt.className = 'px-3 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition';
+                railExt.className = 'w-8 h-8 rounded-full bg-coral-500 text-white shadow-coral flex items-center justify-center transition';
+                railInt.className = 'w-8 h-8 rounded-full text-slate-400 hover:text-coral-500 flex items-center justify-center transition';
+            } else {
+                ext.classList.add('hidden');
+                int.classList.remove('hidden');
+                btnInt.className = 'px-3 py-1.5 rounded-full text-xs font-semibold bg-coral-500 text-white shadow-coral flex items-center gap-1.5 transition';
+                btnExt.className = 'px-3 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition';
+                railInt.className = 'w-8 h-8 rounded-full bg-coral-500 text-white shadow-coral flex items-center justify-center transition';
+                railExt.className = 'w-8 h-8 rounded-full text-slate-400 hover:text-coral-500 flex items-center justify-center transition';
+            }
+        }
+
+        function triggerHotspot(title, desc) {
+            const pop = document.getElementById('hotspot-popover');
+            document.getElementById('hs-title').textContent = title;
+            document.getElementById('hs-desc').textContent = desc;
+            pop.classList.remove('hidden');
+        }
+
+        // 5. RESPONSIVE DOT-MATRIX EQUALIZER CHART (NEVER OVERFLOWS ON MOBILE!)
+        function renderDotMatrix() {
+            const container = document.getElementById('dot-matrix-container');
+            if (!container) return;
+            const levels = [3, 4, 5, 6, 5, 7, 8, 7, 6, 7, 6, 5, 6, 7, 8, 7, 6, 5, 6, 7, 6, 5, 4, 5];
+            const times = ['06:00','06:45','07:30','08:15','09:00','09:45','10:30','11:15','12:00','12:45','13:30','14:15','15:00','15:45','16:30','17:15','18:00','18:45','19:30','20:00','20:30','21:00','21:30','22:00'];
+
+            // Use 16 evenly spaced columns on narrow screens (<640px) and 24 columns on wider screens
+            const isNarrow = container.clientWidth > 0 && container.clientWidth < 380;
+            const indices = isNarrow ? [0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,23] : levels.map((_, i) => i);
+
+            container.style.gridTemplateColumns = `repeat(${indices.length}, minmax(0, 1fr))`;
+
+            container.innerHTML = indices.map(colIdx => {
+                const lvl = levels[colIdx];
+                let dotsHtml = '';
+                for (let row = 8; row >= 1; row--) {
+                    const isFilled = row <= lvl;
+                    const isPeak = row === lvl;
+                    const colorClass = isFilled
+                        ? (isPeak ? 'bg-coral-500 scale-105' : 'bg-coral-400/85')
+                        : 'bg-slate-200/80 dark:bg-zinc-800';
+                    dotsHtml += `<span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${colorClass} transition-all duration-200"></span>`;
+                }
+                const pct = 84 + lvl * 1.6;
+                return `
+                    <div onmouseenter="document.getElementById('dot-hover-info').textContent='${times[colIdx]} • ${pct.toFixed(1)}%'"
+                         onmouseleave="document.getElementById('dot-hover-info').textContent=''"
+                         class="flex flex-col items-center justify-end gap-1.5 cursor-pointer min-w-0">
+                        ${dotsHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 6. SEGMENTED TICK-BAR DATA BALANCE
+        function renderTickBalanceBars() {
+            const host = document.getElementById('tick-balance-bars');
+            if (!host) return;
+            const items = [
+                { label: '5G NR Downlink', val: '98.4 GB', pct: 74 },
+                { label: '4G LTE Anchor', val: '44.2 GB', pct: 46 },
+                { label: 'Upload Traffic', val: '18.9 GB', pct: 28 },
+                { label: 'Remaining Quota', val: '157.4 GB', pct: 64 }
+            ];
+
+            host.innerHTML = items.map(item => {
+                const totalTicks = 22;
+                const activeTicks = Math.round((item.pct / 100) * totalTicks);
+                let ticks = '';
+                for (let i = 0; i < totalTicks; i++) {
+                    ticks += `<span class="h-2 flex-1 rounded-[2px] ${i < activeTicks ? 'bg-coral-500' : 'bg-slate-200/80 dark:bg-zinc-800'}"></span>`;
+                }
+                return `
+                    <div class="space-y-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="text-slate-500 dark:text-slate-400 font-medium truncate">${item.label}</span>
+                            <span class="font-mono font-bold text-slate-900 dark:text-white shrink-0">${item.val}</span>
+                        </div>
+                        <div class="flex items-center gap-[2px] w-full">${ticks}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 7. RENDER DEVICES & MOBILE 2x2 TILES
+        function renderSmartDevices() {
+            const grid = document.getElementById('devices-grid');
+            const mob2x2 = document.getElementById('mobile-2x2-tiles');
+
+            if (grid) {
+                grid.innerHTML = smartDevices.map((d, idx) => `
+                    <div onclick="toggleDeviceTile(${idx})" class="cursor-pointer rounded-[26px] p-5 transition-all shadow-spatial ${d.active ? 'bg-coral-500 text-white shadow-coral' : 'glass-card text-slate-900 dark:text-white hover:border-coral-500/40'}">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-10 h-10 rounded-2xl ${d.active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-zinc-800 text-coral-500'} flex items-center justify-center">
+                                <i data-lucide="${d.icon}" class="w-5 h-5"></i>
+                            </div>
+                            <span class="text-[10px] font-mono px-2.5 py-1 rounded-full ${d.active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-slate-400'}">${d.conn}</span>
+                        </div>
+                        <div class="font-bold text-sm">${d.name}</div>
+                        <div class="text-[11px] ${d.active ? 'text-coral-100' : 'text-slate-400'} mt-0.5">${d.room}</div>
+                        <div class="mt-3 pt-2.5 border-t ${d.active ? 'border-white/20' : 'border-slate-200/60 dark:border-zinc-800'} flex items-center justify-between font-mono text-xs font-bold">
+                            <span>${d.rate}</span>
+                            <span>${d.active ? 'Priority QoS' : 'Standard'}</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            if (mob2x2) {
+                mob2x2.innerHTML = smartDevices.slice(0, 4).map((d, idx) => `
+                    <div onclick="toggleDeviceTile(${idx})" class="cursor-pointer rounded-[22px] p-3.5 transition-all min-w-0 ${d.active ? 'bg-coral-500 text-white shadow-coral' : 'glass-card text-slate-900 dark:text-white'}">
+                        <div class="flex items-center justify-between gap-1 mb-2">
+                            <span class="text-[11px] font-bold truncate">${d.name}</span>
+                            <i data-lucide="more-horizontal" class="w-3.5 h-3.5 opacity-70 shrink-0"></i>
+                        </div>
+                        <div class="text-sm font-extrabold font-mono truncate">${d.rate}</div>
+                        <div class="text-[10px] ${d.active ? 'text-coral-100' : 'text-slate-400'} mt-0.5 truncate">${d.room}</div>
+                    </div>
+                `).join('');
+            }
+            lucide.createIcons();
+        }
+
+        function toggleDeviceTile(idx) {
+            smartDevices.forEach((d, i) => d.active = (i === idx));
+            renderSmartDevices();
+            showToast(`QoS Priority assigned to ${smartDevices[idx].name}`, 'success');
+        }
+
+        // 8. FIGMA MULTI-DEVICE VIEWPORT & THEME CONTROLS
+        function setViewport(vp) {
+            const stage = document.getElementById('studio-stage');
+            const frame = document.getElementById('app-frame');
+            const header = document.getElementById('artboard-header');
+            const name = document.getElementById('artboard-name');
+            const deskHead = document.getElementById('desktop-header');
+            const mobHead = document.getElementById('mobile-header');
+            const mobDock = document.getElementById('mobile-dock');
+
+            document.querySelectorAll('.vp-btn').forEach(b => {
+                b.className = 'vp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white font-medium flex items-center gap-1.5 transition';
+            });
+            document.getElementById(`vp-${vp}`).className = 'vp-btn px-2.5 py-1 rounded-lg bg-coral-500 text-white font-semibold flex items-center gap-1.5 transition';
+
+            if (vp === 'auto') {
+                stage.className = 'min-h-[calc(100vh-44px)] p-0 sm:p-4 lg:p-6 transition-all duration-300';
+                frame.className = 'max-w-[1440px] mx-auto rounded-none sm:rounded-[34px] spatial-ambient-light border-0 sm:border border-white/90 dark:border-zinc-800/90 shadow-2xl overflow-hidden transition-all duration-300 relative pb-20 md:pb-6';
+                header.classList.add('hidden');
+                deskHead.classList.remove('hidden');
+                mobHead.className = 'md:hidden px-4 pt-4 pb-2 flex items-center justify-between gap-2';
+                mobDock.className = 'md:hidden fixed bottom-3 left-4 right-4 z-40 rounded-full bg-white/95 dark:bg-obsidianCard/95 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] shadow-2xl px-2 py-2 flex items-center justify-around';
+            } else {
+                stage.className = 'min-h-[calc(100vh-44px)] figma-dot-grid py-6 px-3 transition-all duration-300';
+                header.classList.remove('hidden');
+
+                if (vp === 'desktop') {
+                    header.style.maxWidth = '1440px';
+                    name.textContent = 'Desktop Artboard — 1440px';
+                    frame.className = 'max-w-[1440px] mx-auto rounded-[34px] spatial-ambient-light border border-zinc-700/70 shadow-2xl overflow-hidden transition-all duration-300 relative pb-6';
+                    deskHead.classList.remove('hidden');
+                    mobHead.classList.add('hidden');
+                    mobDock.classList.add('hidden');
+                } else if (vp === 'tablet') {
+                    header.style.maxWidth = '768px';
+                    name.textContent = 'Tablet Artboard — iPad (768px)';
+                    frame.className = 'max-w-[768px] mx-auto rounded-[34px] spatial-ambient-light border-4 border-zinc-800 shadow-2xl overflow-hidden transition-all duration-300 relative pb-6';
+                    deskHead.classList.remove('hidden');
+                    mobHead.classList.add('hidden');
+                    mobDock.classList.add('hidden');
+                } else if (vp === 'phone') {
+                    header.style.maxWidth = '390px';
+                    name.textContent = 'Phone Artboard — iPhone (390px)';
+                    frame.className = 'max-w-[390px] mx-auto rounded-[42px] spatial-ambient-light border-[6px] border-zinc-800 shadow-2xl overflow-hidden transition-all duration-300 relative pb-20';
+                    deskHead.classList.add('hidden');
+                    mobHead.className = 'px-4 pt-5 pb-2 flex items-center justify-between gap-2';
+                    mobDock.className = 'sticky bottom-3 mx-3 z-40 rounded-full bg-white/95 dark:bg-obsidianCard/95 backdrop-blur-md border border-black/[0.06] dark:border-white/[0.08] shadow-2xl px-2 py-2 flex items-center justify-around';
+                }
+            }
+            requestAnimationFrame(renderDotMatrix);
+        }
+
+        function toggleDarkTheme() {
+            darkTheme = !darkTheme;
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            const text = document.getElementById('theme-text');
+            if (darkTheme) {
+                html.classList.add('dark');
+                icon.setAttribute('data-lucide', 'sun');
+                text.textContent = 'Light';
+            } else {
+                html.classList.remove('dark');
+                icon.setAttribute('data-lucide', 'moon');
+                text.textContent = 'Dark';
+            }
+            lucide.createIcons();
+        }
+
+        function toggleLiveSim() {
+            liveSim = !liveSim;
+            const dot = document.getElementById('live-indicator');
+            const lbl = document.getElementById('live-label');
+            if (liveSim) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+                lbl.textContent = 'Live RF';
+                showToast('Live 5G & ModemManager telemetry resumed', 'info');
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                lbl.textContent = 'Paused';
+                showToast('Live telemetry paused', 'info');
+            }
+        }
+
+        function selectTimePill(btn, label) {
+            document.querySelectorAll('.time-pill').forEach(p => {
+                p.className = 'time-pill px-2 py-1 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+            });
+            btn.className = 'time-pill flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-800 text-coral-600 dark:text-coral-400 shadow-2xs transition';
+            showToast(`Telemetry window: ${label}`, 'info');
+        }
+
+        // 9. INTERACTIVE ACTIONS (BAND LOCK, USSD, AT CONSOLE, REBOOT)
+        function applyBandSelection() {
+            const selected = Array.from(document.querySelectorAll('.band-chk:checked')).map(c => c.value);
+            if (!selected.length) {
+                showToast('Please select at least one LTE or 5G band', 'error');
+                return;
+            }
+            showToast(`Band Lock Applied: ${selected.join(' + ')}`, 'success');
+        }
+
+        function runUssd() {
+            const code = document.getElementById('ussd-input').value.trim();
+            const out = document.getElementById('ussd-output');
+            out.textContent = `Dialing ${code}...`;
+            setTimeout(() => {
+                out.textContent = `[Operator Response]: Telkomsel 5G Hyper Active. Remaining Quota: 157.4 GB.`;
+                showToast(`USSD ${code} completed`, 'success');
+            }, 500);
+        }
+
+        function execAt(cmd) {
+            const log = document.getElementById('at-log');
+            let res = 'OK';
+            if (cmd === 'AT+QCAINFO') res = '+QCAINFO: "PCC",1850,100,"LTE BAND 3",1,104,-81,-9,-54,22\n+QCAINFO: "SCC",518598,12,"NR5G BAND 41",318\nOK';
+            else if (cmd === 'AT+CSQ') res = '+CSQ: 30,99\nOK';
+            else if (cmd === 'AT+QTEMP') res = '+QTEMP: "modem-ambient-usr","39.8"\n+QTEMP: "cpuss-0-usr","43.0"\nOK';
+            const entry = document.createElement('div');
+            entry.innerHTML = `<span class="text-coral-400">&gt; ${cmd}</span><pre class="whitespace-pre-wrap text-emerald-400">${res}</pre>`;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function submitAtInput() {
+            const inp = document.getElementById('at-input');
+            if (!inp.value.trim()) return;
+            execAt(inp.value.trim());
+            inp.value = '';
+        }
+
+        function handleQuickSearch(q) {
+            if (q.length > 2) {
+                showToast(`Filtering telemetry for "${q}"...`, 'info');
+            }
+        }
+
+        function openRebootModal(title, desc) {
+            if (title) document.getElementById('modal-title').textContent = title;
+            if (desc) document.getElementById('modal-desc').textContent = desc;
+            const m = document.getElementById('reboot-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+        function closeRebootModal() {
+            const m = document.getElementById('reboot-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+        function confirmReboot() {
+            closeRebootModal();
+            showToast('ImmortalWrt MI 6X restarting...', 'error');
+        }
+
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toast-box');
+            const el = document.createElement('div');
+            el.className = 'pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-zinc-900/95 text-white border border-zinc-700/80 shadow-xl backdrop-blur-md text-xs font-medium transition-all duration-300';
+            const dotColor = type === 'success' ? 'bg-emerald-400' : (type === 'error' ? 'bg-rose-400' : 'bg-coral-500');
+            el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span class="truncate">${msg}</span>`;
+            box.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 250);
+            }, 2600);
+        }
+
+        // 10. LIVE TELEMETRY PULSE
+        setInterval(() => {
+            if (!liveSim) return;
+            const dl = Math.round(455 + Math.random() * 68);
+            const ul = (68 + Math.random() * 14).toFixed(1);
+            const rsrp = -85 + Math.floor(Math.random() * 3);
+            const sinr = (23.9 + Math.random() * 1.4).toFixed(1);
+            const ping = 11 + Math.floor(Math.random() * 4);
+            const cpu = (1.2 + Math.random() * 1.6).toFixed(1);
+
+            document.getElementById('metric-dl').textContent = dl;
+            document.getElementById('bar-dl').style.width = `${Math.min(96, Math.round(dl / 6.5))}%`;
+            document.getElementById('metric-ul').textContent = ul;
+            document.getElementById('bar-ul').style.width = `${Math.min(92, Math.round(ul))}%`;
+            document.getElementById('cond-rsrp').textContent = rsrp;
+            document.getElementById('cond-sinr').textContent = `${sinr} dB`;
+            document.getElementById('cond-ping').textContent = `${ping} ms`;
+            const cpuEl = document.getElementById('hw-cpu-pct');
+            if (cpuEl) cpuEl.textContent = `${cpu}%`;
+        }, 1600);
+
+        window.addEventListener('resize', renderDotMatrix);
+
+        window.onload = function() {
+            renderQuickActions();
+            renderDotMatrix();
+            renderTickBalanceBars();
+            renderSmartDevices();
+        };
+    </script>
+</body>
+</html>
