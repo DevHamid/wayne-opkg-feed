@@ -1,0 +1,23 @@
+name: Verify self-hosted 25.12 APK feed
+on:
+  push:
+    paths:
+      - 'apk/**'
+      - 'make-apk-index.py'
+      - '.github/workflows/check-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch checksum-pinned APK host tool
+        run: |
+          set -eu
+          curl -fL --retry 3 -o "$RUNNER_TEMP/apk-static.apk" https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.11-r0.apk
+          echo '2f09bd13af3e6c215ec26c4520b38c33013a5700a0e99a6d6625f9a1a3722a8e  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
+      - name: Verify package identities, checksums, signatures and index
+        run: python3 make-apk-index.py --apk "$RUNNER_TEMP/sbin/apk.static"

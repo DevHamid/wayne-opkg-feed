@@ -49,6 +49,59 @@ compiled from an OpenWrt SDK in CI, then published here as `.ipk`s:
 `adguardhome` (kenzok8), `luci-app-dockerman` (sirpdboy), `luci-app-poweroffdevice` (sirpdboy).
 `docker`/`dockerd` come from the official ImmortalWrt feed, not this repo.
 
+## Self-hosted 25.12 APK themes
+
+The existing 24.10 IPKs and their opkg indexes are unchanged. The APK lane is
+`apk/25.12/noarch/`, containing Aurora 1.4.4, Aurora Config 1.2.5 and shadcn
+0.6.4, plus a signed `packages.adb`. `apk/25.12/upstream.json` records source
+URLs, source commits, original SHA-256 and mirrored SHA-256. These are native
+APK v3 packages built with the upstream **25.12.5 SDK**, not converted IPKs.
+All declare `noarch` and depend only on `libc` and `luci-base`; their payloads
+are LuCI JS/CSS/templates/config data, not architecture-specific binaries.
+They are intended for the Wayne 25.12.1 LuCI runtime; no device rendering or
+pixel-identical equivalence with the older 24.10 theme version is claimed.
+
+The upstream public key fingerprint matched the published site fingerprint,
+but both APK host tools 3.0.5 and 3.0.11 rejected the downloaded signatures.
+The source bytes were verified against the HTTPS manifest's SHA-256, then
+**only signatures were replaced**, using the Wayne theme feed key. Payloads
+and package dependency metadata are unchanged. No upstream-signature
+verification is claimed. Both the index and mirrored APKs verify with
+`apk/25.12/keys/wayne-themes.pem` (public key only).
+
+For manual installation on a 25.12 APK system:
+
+```sh
+wget -O /etc/apk/keys/wayne-themes.pem https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/apk/25.12/keys/wayne-themes.pem
+printf '%s\n' 'https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/apk/25.12/noarch/packages.adb' > /etc/apk/repositories.d/wayne-themes.list
+apk update
+apk add luci-theme-aurora luci-app-aurora-config luci-theme-shadcn
+uci set luci.main.mediaurlbase='/luci-static/shadcn'
+uci commit luci
+```
+
+Review/trust the public key before adding it. The ROM pins this feed to an
+immutable Git commit and ships the same public key. It never imports IPKs
+into 25.12 or relaxes the managed ModemManager version requirement.
+
+Verify a checkout without a private key:
+
+```sh
+python3 make-apk-index.py --apk /path/to/apk.static
+```
+
+After adding checksum-pinned upstream APKs and updating `upstream.json`,
+regenerate/sign with the existing private key **outside the repository**:
+
+```sh
+python3 make-apk-index.py --apk /path/to/apk.static --sign-key /secure/path/themes-2512.pem
+```
+
+The shifu operator's key is retained in the profile-private
+`~/.config/wayne-feed-signing/themes-2512.pem` (mode 0600); it is not committed
+or printed. CI verifies the committed APK lane without signing secrets. The
+opkg `make-index.py`/`Packages.gz` lane remains independent and unchanged.
+
 ## Credits
 
 Packages are built and maintained by their upstream authors — this feed only

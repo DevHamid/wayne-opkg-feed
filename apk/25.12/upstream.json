@@ -1,0 +1,54 @@
+{
+  "source": "https://openwrt.eamonxg.fun/",
+  "sdk": "25.12.5",
+  "packages": [
+    {
+      "pkg": "luci-theme-aurora",
+      "version": "1.4.4-r20261209",
+      "file": "luci-theme-aurora-1.4.4-r20261209.apk",
+      "size": 185897,
+      "sha256": "bae3f2f3b5a118fe87c578bae1ccc4d047110bfc49ad7b7908fa8ad24198d7fa",
+      "arch": "noarch",
+      "source": "luci-theme-aurora",
+      "ref": "1e0488f3e521e965a18e6ee7735085f01dd07019",
+      "upstream_url": "https://openwrt.eamonxg.fun/snapshots/apk/luci-theme-aurora-1.4.4-r20261209.apk",
+      "depends": [
+        "libc",
+        "luci-base"
+      ],
+      "mirrored_sha256": "f4ae1cfcfde0179a335aa58f7255c1d25f84eaaab80a860cfbce904382c6ce55"
+    },
+    {
+      "pkg": "luci-theme-shadcn",
+      "version": "0.6.4-r20261209",
+      "file": "luci-theme-shadcn-0.6.4-r20261209.apk",
+      "size": 525949,
+      "sha256": "04ea2c5e1c0531d046eb593d1b661cddb6d19a2ceed923e29f0115d6535c6a81",
+      "arch": "noarch",
+      "source": "luci-theme-shadcn",
+      "ref": "6ed9edc901b5237996879ede8d5a95c2f5275928",
+      "upstream_url": "https://openwrt.eamonxg.fun/snapshots/apk/luci-theme-shadcn-0.6.4-r20261209.apk",
+      "depends": [
+        "libc",
+        "luci-base"
+      ],
+      "mirrored_sha256": "636d1a594eb1d478636a8e9aeac741ad8943d390fe537f5480ce48ea083f6102"
+    },
+    {
+      "pkg": "luci-app-aurora-config",
+      "version": "1.2.5-r20260920",
+      "file": "luci-app-aurora-config-1.2.5-r20260920.apk",
+      "size": 138430,
+      "sha256": "2e71bee970397b0b5ff1deb548032416c502b0fc4ba706f5d28e54353f73325b",
+      "arch": "noarch",
+      "source": "luci-app-aurora-config",
+      "ref": "a5299ce0144859f47683ec3bc40805bf616f534f",
+      "upstream_url": "https://openwrt.eamonxg.fun/snapshots/apk/luci-app-aurora-config-1.2.5-r20260920.apk",
+      "depends": [
+        "libc",
+        "luci-base"
+      ],
+      "mirrored_sha256": "2007427a151b4f21ded05c4eaa1f6cc7dd501f8563a2250aacda9b249e31762e"
+    }
+  ]
+}
