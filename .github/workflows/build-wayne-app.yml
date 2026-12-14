@@ -210,12 +210,18 @@ jobs:
           test "$found" -eq 1 || { echo "::error::no .ipk produced"; exit 1; }
           ls -la feed/${IPK_LANE}/${PKG}_*.ipk
 
-      - name: Commit .ipk (triggers index.yml regen)
+      - name: Regenerate the Packages index in the same push
+        # index.yml does NOT run for pushes made with GITHUB_TOKEN, so the
+        # index must be regenerated here or it would keep pointing at the
+        # previous .ipk's size/sha256 and every opkg install would fail.
+        run: python3 feed/make-index.py feed
+
+      - name: Commit .ipk + index
         working-directory: feed
         run: |
           git config user.name "wayne-feed-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add ${IPK_LANE}/${PKG}_*.ipk
+          git add ${IPK_LANE}/${PKG}_*.ipk ${IPK_LANE}/Packages ${IPK_LANE}/Packages.gz
           if git diff --cached --quiet; then
             echo "No new/changed .ipk."
           else
