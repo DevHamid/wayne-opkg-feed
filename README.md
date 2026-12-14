@@ -118,6 +118,16 @@ Radio behaviour is **not** authored here: the view is vendored from the
 `/usr/lib/wayne/wayne-radio-status` + `/usr/lib/wayne/wayne-radio-ctl`, which stay in
 the ROM overlay. Re-vendor (and re-pin) when that board lands a new `radio.js`.
 
+The Dashboard tab's data comes from the Rust rpcd plugin `wayne.telemetry`
+(`get_all`, `get_usage`, `set_flash`, `switch_sim`, `set_airplane`,
+`get/set_power_policy`, `get/set_allowed_bands`). Every sysfs path it reads was
+verified on the device on 2026-12-14; the captures are in
+[`docs/evidence/t_3e1250d8-backend-device-verification.md`](docs/evidence/t_3e1250d8-backend-device-verification.md).
+Two findings worth knowing: `usb/online` reads `0` while charging (presence is
+`usb/present`), and `thermal_zone0` is the PMIC, not the CPU — CPU temperature is
+the peak of the zones whose `type` starts with `cpu`/`cpuss`. Unreadable nodes
+return `null`; refused writes return `{"ok":false,"error":"..."}`.
+
 Build (needs Node + Rust; see the package README for pinned versions):
 
 ```sh

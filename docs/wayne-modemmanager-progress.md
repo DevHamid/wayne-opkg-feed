@@ -34,12 +34,13 @@ ModemManager is written in Rust.
 | Old `luci-app-wayne-modem` package, its built `.apk` and its CI job removed | **Done** |
 | Automatic checks (menu/permissions, vendored files, page render) | **Done** — all green locally and in CI (run `49260893650`) |
 | Real data on the phone's Dashboard/Wi-Fi/Usage/Storage/System/Thermal screens | **Not yet** — those pages still show sample numbers |
-| Real paths from the phone's kernel wired in | **In progress** |
+| Real paths from the phone's kernel wired in | **Done** — read on the phone 2026-12-14; no placeholder left in the Rust helper |
 | Built into an installable `.ipk` / `.apk` by CI | **Not yet** |
 | Installed and tested on the phone | **Not yet** |
 
-So: the merge is finished in the repo and it still builds. Nothing has run on
-the phone, and the feed does not carry the package yet.
+So: the merge is finished in the repo, it still builds, and the Rust helper now
+reads the phone's real kernel files instead of guessed ones. Nothing has been
+executed on the phone yet, and the feed does not carry the package yet.
 
 ## Why nothing was lost in the merge
 
@@ -58,23 +59,51 @@ What *did* change, and is worth knowing:
   a checksum, so it cannot be edited here by accident. When that board changes
   the radio page, the copy is refreshed on purpose.
 
+## What the helper actually reads (and three surprises)
+
+All of this was read from the running phone, not from a datasheet:
+
+- **Battery** — level, charging state, current, voltage, temperature, health,
+  cycle count and charge counters from `/sys/class/power_supply/battery/`.
+- **USB socket** — the phone reports "plugged in" through `usb/present`. The file
+  called `usb/online` says **0 even while the phone is charging**, so using it
+  would have shown the phone as unplugged while it was plugged in (and the
+  low-battery shutdown would have been armed by mistake).
+- **CPU temperature** — the thermal zones are not in a fixed order: zone 0 is the
+  power chip, not the CPU. The helper picks the CPU by the zone's name and reports
+  the hottest one; battery temperature comes from the zone called `battery`.
+- **Torch LEDs** — the rear torch is `flashlight`; the front torch is
+  `led:torch_2` and only lights when `led:switch_1` is on. `led:torch_0`/`torch_1`
+  are the rear camera flash channels, not a front torch.
+- **Charging limit** — the phone's charger does not stop when you write 0 to the
+  old current file; the working mechanism is `qcom-battery/restrict_chg` +
+  `restrict_cur`. On this image the existing charge app already owns that switch,
+  so the new helper refuses to touch it and only reports what it sees.
+- **SIM switch** — the phone rejects the "switch physical slot" command; the data
+  SIM moves by moving the modem's primary data session to the other slot, and the
+  helper only reports success after reading the result back.
+- **Data usage** — vnstat totals when vnstat is installed, otherwise the kernel's
+  interface counters with the source named, so no number is invented.
+
 ## Next steps, in order
 
-1. Read the real kernel files on the phone (battery, USB, LEDs, thermal, modem)
-   and replace every placeholder path in the Rust helper.
-2. Try the charge-limit controls on the hardware while watching current and
-   temperature — this is the part that can affect the phone, so it gets tested
-   with the owner present.
-3. Finish the still-missing calls: usage (vnstat), SIM switch, airplane mode.
-4. Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to real
-   data, so the sample numbers disappear.
-5. Add the CI job that builds the `.ipk` and `.apk` and publishes them here.
-6. Install from the feed on a fresh image, remove the ROM's own copies of the old
+1. Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the
+   real calls, so the sample numbers disappear (frontend task).
+2. Test the charge-limit controls on the hardware while watching current and
+   temperature — this is the part that can affect the phone, so it needs the owner
+   present and an explicit go-ahead.
+3. Run the built helper on the phone once and compare its answers with the shell
+   reads above.
+4. Add the CI job that builds the `.ipk` and `.apk` and publishes them here.
+5. Install from the feed on a fresh image, remove the ROM's own copies of the old
    modem/radio pages, and check that only one menu row appears.
 
 ## Safety notes
 
-- Nothing in this app has run on a device yet.
+- The helper's readings come from a real phone, but the built program has not been
+  run on the device yet.
 - Charge limiting is off by default; low-battery shutdown is on at 3% by default.
+- SIM switching and airplane mode both require an explicit confirmation string,
+  and both undo what they changed if the phone refuses.
 - Do not use this package as a replacement for the working modem page until step
-  5 is done and the build is installed from the feed.
+  4 is done and the build is installed from the feed.

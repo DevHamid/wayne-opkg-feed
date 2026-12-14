@@ -3,3 +3,15 @@ config settings 'global'
 	option monthly_quota_gb '30'
 	option thermal_warn_c '40'
 	option active_sim '1'
+	# APN used when airplane mode restores mobile data (mmcli --simple-connect).
+	option apn 'internet'
+
+# #### Explanation: read by `wayne.telemetry get_power_policy` / daemon.
+# limit_on stays 0 by default: on images that ship luci-app-wayne-charge the
+# audited ucode controller owns the charge restriction, and this backend refuses
+# to add a second vote while /usr/lib/wayne/charge.uc exists.
+config power 'power'
+	option limit_on '0'
+	option stop '90'
+	option shut_on '1'
+	option shut '3'

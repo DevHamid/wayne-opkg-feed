@@ -2,109 +2,746 @@
 //! One binary, three jobs:
 //! - `list` / `call <method>`: rpcd plugin (ubus object `wayne.telemetry`)
 //! - `daemon`: enforces the battery policy every 30 s (run by procd)
-//! - `restore`: gives the charge current back (run when the service stops)
+//! - `restore`: releases the charge-current restriction (run when the service stops)
 //! A value that cannot be read is returned as null, never invented.
+//!
+//! Every sysfs path and command below was read back on the device
+//! (Mi 6X / wayne, ImmortalWrt 25.12.1, kernel 4.19.325); the `ls`/`mmcli`/
+//! `qmicli` captures that back each one are pasted on the kanban card. Where the
+//! hardware has no such node the field is `null`, and a refused write returns
+//! `{"ok":false,"error":"..."}`.
 use serde_json::{json, Value};
-use std::{env, fs, io::{self, Read}, process::Command, thread, time::Duration};
+use std::collections::BTreeMap;
+use std::{
+    env, fs,
+    io::{self, Read},
+    path::Path,
+    process::Command,
+    thread,
+    time::Duration,
+};
 
+// #### Explanation: power supply nodes. `battery` is the physical pack; `usb` is
+// the SMB2 input. `usb/online` is 0 on this device even while charging (verified
+// 2026-12-14: online=0, present=1, input_current_now=227783 uA), so presence is
+// read from `usb/present`, the same signal the audited wayne.charge uses.
 const BAT: &str = "/sys/class/power_supply/battery";
+const USB: &str = "/sys/class/power_supply/usb";
+// #### Explanation: charge-current restriction ABI (qpnp-smb2). The audited
+// luci-app-wayne-charge controller writes `restrict_cur`=0 then `restrict_chg`=1
+// and journals the old current; that exact state was captured on the device.
+const QCOM_RESTRICT_CUR: &str = "/sys/class/qcom-battery/restrict_cur";
+const QCOM_RESTRICT_CHG: &str = "/sys/class/qcom-battery/restrict_chg";
+const MAIN_FCC: &str = "/sys/class/power_supply/main/constant_charge_current_max";
+const PARALLEL_SUSPEND: &str = "/sys/class/power_supply/parallel/input_suspend";
 const FCC_SAVE: &str = "/var/run/wayne_fcc";
+const CHARGE_OWNER: &str = "/usr/lib/wayne/charge.uc";
+// #### Explanation: torch LEDs. Rear = `flashlight` (max 255). Front = `led:torch_2`
+// (max 150, operational current 90) and it only lights while `led:switch_1` is on;
+// `led:torch_0`/`led:torch_1` are the rear camera flash channels, not a front torch.
+const FLASH_BACK: &str = "/sys/class/leds/flashlight";
+const FLASH_FRONT: &str = "/sys/class/leds/led:torch_2";
+const FLASH_FRONT_SWITCH: &str = "/sys/class/leds/led:switch_1";
+// #### Explanation: shared with luci-app-wayne-dashboard: same file, same schema,
+// so either UI can turn airplane mode back off.
+const AIRPLANE_STATE: &str = "/var/run/wayne-dashboard-airplane.json";
+const THERMAL: &str = "/sys/class/thermal";
+const MODEM_BOOT_STATE: &str = "/sys/class/modem-boot/modem0/state";
+const UIM_CACHE: &str = "/var/run/wayne-radio/sim.json";
+const RFKILL: &str = "/sys/class/rfkill";
+// #### Explanation: the Wayne firmware rejects physical slot mapping (Switch Slot
+// 0x0046) with Get Slot Status NotSupported. The data SIM is moved by moving the
+// UIM primary-GW provisioning session instead; verified on device and reversible.
+const SIM_SESSION_TYPE: &str = "primary-gw-provisioning";
+const SIM_CONFIRM: &str = "confirm-sim-switch";
+const AIRPLANE_CONFIRM: &str = "confirm-airplane";
 
 // #### Explanation: small helpers for sysfs files and external commands.
-fn read(p: &str) -> Option<String> { fs::read_to_string(p).ok().map(|s| s.trim().to_string()) }
-fn num(p: &str) -> Option<i64> { read(p)?.parse().ok() }
-fn bat(n: &str) -> Option<i64> { num(&format!("{BAT}/{n}")) }
+fn read(p: &str) -> Option<String> {
+    fs::read_to_string(p).ok().map(|s| s.trim().to_string())
+}
+fn num(p: &str) -> Option<i64> {
+    read(p)?.parse().ok()
+}
+fn bat(n: &str) -> Option<i64> {
+    num(&format!("{BAT}/{n}"))
+}
+fn flag(p: &str) -> Option<bool> {
+    read(p).map(|s| s == "1")
+}
 fn run(bin: &str, args: &[&str]) -> Option<String> {
     let o = Command::new(bin).args(args).output().ok()?;
-    if !o.status.success() { return None; }
+    if !o.status.success() {
+        return None;
+    }
     Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+fn run_json(bin: &str, args: &[&str]) -> Option<Value> {
+    serde_json::from_str(&run(bin, args)?).ok()
+}
+/// Write then read back. The vendor class stores can return a short count after
+/// changing state, so the readback (not the write result) is authoritative.
+fn write_checked(p: &str, v: &str) -> bool {
+    fs::write(p, v).is_ok() && read(p).as_deref() == Some(v)
 }
 fn mm(args: &[&str]) -> Option<Value> {
     let mut a = vec!["-m", "any", "-J"];
     a.extend_from_slice(args);
-    serde_json::from_str(&run("mmcli", &a)?).ok()
+    run_json("mmcli", &a)
 }
-fn mm_num(v: &Option<Value>, path: &str) -> Option<f64> { v.as_ref()?.pointer(path)?.as_str()?.parse().ok() }
+fn mm_num(v: &Option<Value>, path: &str) -> Option<f64> {
+    let n = v.as_ref()?.pointer(path)?;
+    n.as_f64().or_else(|| n.as_str()?.trim().parse().ok())
+}
+fn uci_str(k: &str) -> Option<String> {
+    run("uci", &["-q", "get", k]).filter(|s| !s.is_empty())
+}
+fn uci_int(k: &str, d: i64) -> i64 {
+    uci_str(k).and_then(|s| s.parse().ok()).unwrap_or(d)
+}
+fn fail(e: &str) -> Value {
+    json!({ "ok": false, "error": e })
+}
+fn fail_detail(e: &str, d: &str) -> Value {
+    json!({ "ok": false, "error": e, "detail": d })
+}
 
-// #### Explanation: policy is stored in UCI (/etc/config/wayne_dash, section `power`).
-struct Policy { limit_on: bool, stop: i64, shut_on: bool, shut: i64 }
-fn uci(k: &str, d: i64) -> i64 {
-    run("uci", &["-q", "get", &format!("wayne_dash.power.{k}")]).and_then(|s| s.parse().ok()).unwrap_or(d)
+// #### Explanation: policy lives in UCI (/etc/config/wayne_dash, section `power`).
+struct Policy {
+    limit_on: bool,
+    stop: i64,
+    shut_on: bool,
+    shut: i64,
 }
 fn policy() -> Policy {
     Policy {
-        limit_on: uci("limit_on", 0) == 1,
-        stop: uci("stop", 90).clamp(50, 100),
-        shut_on: uci("shut_on", 1) == 1,
-        shut: uci("shut", 3).clamp(1, 20),
+        limit_on: uci_int("wayne_dash.power.limit_on", 0) == 1,
+        stop: uci_int("wayne_dash.power.stop", 90).clamp(50, 100),
+        shut_on: uci_int("wayne_dash.power.shut_on", 1) == 1,
+        shut: uci_int("wayne_dash.power.shut", 3).clamp(1, 20),
     }
 }
 fn policy_json() -> Value {
     let p = policy();
-    json!({ "charge_limit_enabled": p.limit_on, "stop_charging_pct": p.stop,
-            "low_battery_shutdown_enabled": p.shut_on, "shutdown_pct": p.shut,
-            "inhibited": fs::metadata(FCC_SAVE).is_ok() })
+    let mut c = charge_state();
+    if let Value::Object(ref mut m) = c {
+        m.insert("charge_limit_enabled".into(), json!(p.limit_on));
+        m.insert("stop_charging_pct".into(), json!(p.stop));
+        m.insert("low_battery_shutdown_enabled".into(), json!(p.shut_on));
+        m.insert("shutdown_pct".into(), json!(p.shut));
+    }
+    c
 }
 fn set_policy(i: &Value) -> Value {
     let (Some(lon), Some(stop), Some(son), Some(shut)) = (
-        i["charge_limit_enabled"].as_bool(), i["stop_charging_pct"].as_i64(),
-        i["low_battery_shutdown_enabled"].as_bool(), i["shutdown_pct"].as_i64(),
-    ) else { return fail("invalid_arguments") };
-    if !(50..=100).contains(&stop) || !(1..=20).contains(&shut) { return fail("out_of_range"); }
-    if run("uci", &["set", "wayne_dash.power=power"]).is_none() { return fail("uci_failed"); }
-    for (k, v) in [("limit_on", lon as i64), ("stop", stop), ("shut_on", son as i64), ("shut", shut)] {
-        if run("uci", &["set", &format!("wayne_dash.power.{k}={v}")]).is_none() { return fail("uci_failed"); }
+        i["charge_limit_enabled"].as_bool(),
+        i["stop_charging_pct"].as_i64(),
+        i["low_battery_shutdown_enabled"].as_bool(),
+        i["shutdown_pct"].as_i64(),
+    ) else {
+        return fail("invalid_arguments");
+    };
+    if !(50..=100).contains(&stop) || !(1..=20).contains(&shut) {
+        return fail("out_of_range");
     }
-    if run("uci", &["commit", "wayne_dash"]).is_none() { return fail("uci_failed"); }
+    if run("uci", &["set", "wayne_dash.power=power"]).is_none() {
+        return fail("uci_failed");
+    }
+    for (k, v) in [
+        ("limit_on", lon as i64),
+        ("stop", stop),
+        ("shut_on", son as i64),
+        ("shut", shut),
+    ] {
+        if run("uci", &["set", &format!("wayne_dash.power.{k}={v}")]).is_none() {
+            return fail("uci_failed");
+        }
+    }
+    if run("uci", &["commit", "wayne_dash"]).is_none() {
+        return fail("uci_failed");
+    }
     apply_limit(&policy());
     json!({ "ok": true, "policy": policy_json() })
 }
 
-// #### Explanation: charge limit. PLACEHOLDER, verify on wayne that writing 0 to
-// constant_charge_current_max really stops charging and that the old value restores.
-fn fcc_path() -> String { format!("{BAT}/constant_charge_current_max") }
+// #### Explanation: charge-current inhibition. The kernel exposes
+// qcom-battery/restrict_cur + restrict_chg; writing 0 to
+// battery/constant_charge_current_max does not stop charging on this charger and
+// is not used here. On this image /usr/lib/wayne/charge.uc (luci-app-wayne-charge)
+// is the audited owner of those nodes, so this binary never votes while it exists:
+// two writers on one restriction is exactly how a limit gets silently released.
+fn charge_state() -> Value {
+    let restrict_chg = read(QCOM_RESTRICT_CHG).and_then(|s| s.parse::<i64>().ok());
+    let restrict_cur = read(QCOM_RESTRICT_CUR).and_then(|s| s.parse::<i64>().ok());
+    let main_fcc = num(MAIN_FCC);
+    let parallel = read(PARALLEL_SUSPEND);
+    // Only claim "inhibited" when the two nodes that define it were actually read;
+    // on a machine without them the honest answer is null, not false.
+    let inhibited = match (restrict_chg, restrict_cur) {
+        (Some(rc), Some(ru)) => Some(
+            rc == 1 && ru == 0 && main_fcc == Some(0) && parallel.as_deref() == Some("1"),
+        ),
+        _ => None,
+    };
+    let owned = fs::metadata(FCC_SAVE).is_ok();
+    let owner = if fs::metadata(CHARGE_OWNER).is_ok() {
+        "wayne.charge"
+    } else if owned {
+        "wayne.telemetry"
+    } else {
+        "none"
+    };
+    json!({
+        "inhibited": inhibited,
+        "owner": owner,
+        "owned": owned,
+        "restrict_chg": restrict_chg,
+        "restrict_cur": restrict_cur,
+        "main_fcc_ua": main_fcc,
+        "parallel_input_suspend": parallel.and_then(|v| v.parse::<i64>().ok()),
+        "battery_input_suspend": num(&format!("{BAT}/input_suspend")),
+        "capacity": bat("capacity"),
+        "battery_status": read(&format!("{BAT}/status")),
+        "usb_present": flag(&format!("{USB}/present")),
+        "detail": "Charge-current inhibition only; the battery stays connected and USB power can supplement load."
+    })
+}
 fn restore() {
-    if let Some(v) = read(FCC_SAVE) {
-        if fs::write(fcc_path(), v).is_ok() { let _ = fs::remove_file(FCC_SAVE); }
+    let Some(saved) = read(FCC_SAVE).and_then(|s| s.parse::<i64>().ok()) else {
+        return;
+    };
+    // Never overwrite a restriction that changed hands while we owned it.
+    let cur = read(QCOM_RESTRICT_CUR).and_then(|s| s.parse::<i64>().ok());
+    if cur == Some(0) || cur == Some(saved) {
+        let _ = write_checked(QCOM_RESTRICT_CHG, "0");
+        let _ = write_checked(QCOM_RESTRICT_CUR, &saved.to_string());
     }
+    let _ = fs::remove_file(FCC_SAVE);
 }
 fn apply_limit(p: &Policy) {
-    let Some(cap) = bat("capacity") else { return restore() };
-    if !p.limit_on || cap <= p.stop - 5 { return restore(); }
-    // The charger driver may reset the current (e.g. on replug): inhibit again.
+    // #### Explanation: single writer. If the audited ucode controller is present
+    // it owns the restriction; we only read and report it.
+    if fs::metadata(CHARGE_OWNER).is_ok() {
+        return;
+    }
+    let Some(cap) = bat("capacity") else {
+        return;
+    };
+    let usb = flag(&format!("{USB}/present")) == Some(true);
+    if !p.limit_on || !usb || cap <= p.stop - 5 {
+        return restore();
+    }
     if fs::metadata(FCC_SAVE).is_ok() {
-        if bat("constant_charge_current_max").is_some_and(|v| v > 0) { let _ = fs::write(fcc_path(), "0"); }
-    } else if cap >= p.stop {
-        if let Some(old) = bat("constant_charge_current_max").filter(|v| *v > 0) {
-            if fs::write(FCC_SAVE, old.to_string()).is_ok() && fs::write(fcc_path(), "0").is_err() {
-                let _ = fs::remove_file(FCC_SAVE);
-            }
+        // The charger driver may reset the current (e.g. on replug): inhibit again.
+        if num(MAIN_FCC).is_some_and(|v| v > 0) {
+            let _ = write_checked(QCOM_RESTRICT_CUR, "0");
+            let _ = write_checked(QCOM_RESTRICT_CHG, "1");
         }
+        return;
+    }
+    // Someone else's vote (another controller) is never cleared or doubled.
+    if read(QCOM_RESTRICT_CHG).as_deref() == Some("1") || cap < p.stop {
+        return;
+    }
+    let Some(old) = num(QCOM_RESTRICT_CUR) else {
+        return;
+    };
+    if fs::write(FCC_SAVE, old.to_string()).is_err() {
+        return;
+    }
+    let ok = write_checked(QCOM_RESTRICT_CUR, "0")
+        && write_checked(QCOM_RESTRICT_CHG, "1")
+        && charge_state()["inhibited"] == json!(true);
+    if !ok {
+        restore();
     }
 }
-// #### Explanation: shutdown needs two low readings in a row, USB absent, Discharging.
+// #### Explanation: shutdown needs two low readings in a row, no USB input and a
+// battery that reports Discharging. `usb/present` (not `usb/online`) is the
+// unplugged signal on this device.
 fn daemon() {
     let mut low = 0;
     loop {
         let p = policy();
         apply_limit(&p);
-        let _ = run("mmcli", &["-m", "any", "--signal-setup=30"]);
         let critical = p.shut_on
             && bat("capacity").is_some_and(|c| c <= p.shut)
-            && num("/sys/class/power_supply/usb/online") == Some(0)
+            && flag(&format!("{USB}/present")) == Some(false)
             && read(&format!("{BAT}/status")).as_deref() == Some("Discharging");
         low = if critical { low + 1 } else { 0 };
-        if low >= 2 { let _ = run("poweroff", &[]); }
+        if low >= 2 {
+            let _ = run("poweroff", &[]);
+        }
         thread::sleep(Duration::from_secs(30));
     }
 }
 
-// #### Explanation: everything the UI polls.
+// #### Explanation: thermal zones are named, not numbered: zone0 is pm660-tz (the
+// PMIC, 41 C) and the CPU dies are `cpuss-0-usr` / `cpu-1-0-usr` ... on this
+// kernel. CPU temperature is therefore selected by `type`, mirroring the audited
+// dashboard: only cpu*/cpuss* user sensors count, and the reported value is their
+// peak. Zone numbering is never assumed.
+fn cpu_zone(name: &str) -> bool {
+    let base = name.strip_suffix("-usr").unwrap_or(name);
+    let rest = match base.strip_prefix("cpuss") {
+        Some(r) => r,
+        None => match base.strip_prefix("cpu") {
+            Some(r) => r,
+            None => return false,
+        },
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    match rest.strip_prefix('-') {
+        Some(parts) => {
+            parts.split('-').all(|p| {
+                !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())
+            })
+        }
+        None => false,
+    }
+}
+fn thermal() -> Value {
+    let mut sensors: Vec<Value> = Vec::new();
+    let mut peak: Option<f64> = None;
+    let mut bat_c: Option<f64> = None;
+    let mut zones: Vec<String> = match fs::read_dir(THERMAL) {
+        Ok(rd) => rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("thermal_zone"))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    zones.sort();
+    for z in zones {
+        let (Some(name), Some(raw)) = (
+            read(&format!("{THERMAL}/{z}/type")),
+            num(&format!("{THERMAL}/{z}/temp")),
+        ) else {
+            continue;
+        };
+        // Vendor zones are millidegrees; readings outside -20..150 C are junk
+        // (backlight_therm reports -40000 when unpopulated) and are skipped.
+        if !(-20000..=150000).contains(&raw) {
+            continue;
+        }
+        let c = raw as f64 / 1000.0;
+        if cpu_zone(&name) {
+            sensors.push(json!({ "name": name, "temperature_c": c }));
+            peak = Some(peak.map_or(c, |p| p.max(c)));
+        } else if name == "battery" && bat_c.is_none() {
+            bat_c = Some(c);
+        }
+    }
+    json!({ "cpu_c": peak, "bat_c": bat_c, "sensors": sensors })
+}
+
+// #### Explanation: live LTE signal. ModemManager only fills its signal fields
+// when polling is on (it reports "--" by default here), so one passive QMI NAS
+// query is used as the fallback; both are real reads of the running modem.
+struct Lte {
+    rssi: Option<f64>,
+    rsrq: Option<f64>,
+    rsrp: Option<f64>,
+    snr: Option<f64>,
+}
+fn db_value(line: &str, key: &str) -> Option<f64> {
+    let rest = line.strip_prefix(key)?.trim().trim_start_matches('\'');
+    rest.split_whitespace()
+        .next()?
+        .trim_end_matches('\'')
+        .parse()
+        .ok()
+}
+fn parse_nas_signal(text: &str) -> Lte {
+    let mut out = Lte { rssi: None, rsrq: None, rsrp: None, snr: None };
+    let mut in_lte = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.ends_with(':') && !t.contains(' ') && !t.contains('\t') {
+            in_lte = t == "LTE:";
+            continue;
+        }
+        if !in_lte {
+            continue;
+        }
+        if let Some(v) = db_value(t, "RSSI:") {
+            out.rssi = Some(v);
+        } else if let Some(v) = db_value(t, "RSRQ:") {
+            out.rsrq = Some(v);
+        } else if let Some(v) = db_value(t, "RSRP:") {
+            out.rsrp = Some(v);
+        } else if let Some(v) = db_value(t, "SNR:") {
+            out.snr = Some(v);
+        }
+    }
+    out
+}
+fn qrtr_device(modem: &Option<Value>) -> Option<String> {
+    let port = modem
+        .as_ref()?
+        .pointer("/modem/generic/primary-port")?
+        .as_str()?;
+    let n = port.strip_prefix("qrtr")?;
+    if n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if read(MODEM_BOOT_STATE).as_deref() != Some("online") {
+        return None;
+    }
+    Some(format!("qrtr://{n}"))
+}
+fn nas_signal(modem: &Option<Value>) -> Option<Lte> {
+    let dev = qrtr_device(modem)?;
+    let text = run("qmicli", &["-d", &dev, "--nas-get-signal-info"])?;
+    let lte = parse_nas_signal(&text);
+    if lte.rsrp.is_none() && lte.rsrq.is_none() && lte.rssi.is_none() && lte.snr.is_none() {
+        return None;
+    }
+    Some(lte)
+}
+
+// #### Explanation: /proc/net/dev rows: `iface: rx_bytes ... tx_bytes ...`.
+fn proc_net_dev(text: &str) -> Vec<(String, i64, i64)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some((name, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        if name.is_empty() || name.contains('|') {
+            continue;
+        }
+        let v: Vec<&str> = rest.split_whitespace().collect();
+        if v.len() < 16 {
+            continue;
+        }
+        let (Ok(rx), Ok(tx)) = (v[0].parse::<i64>(), v[8].parse::<i64>()) else {
+            continue;
+        };
+        out.push((name.to_string(), rx, tx));
+    }
+    out
+}
+fn iface_class(name: &str) -> &'static str {
+    if name.starts_with("rmnet") {
+        "cellular"
+    } else if name.starts_with("wlan") {
+        "wifi"
+    } else if name.starts_with("usb") {
+        "usb"
+    } else {
+        "other"
+    }
+}
+fn interfaces() -> Value {
+    let rows = read("/proc/net/dev")
+        .map(|t| proc_net_dev(&t))
+        .unwrap_or_default();
+    let list: Vec<Value> = rows
+        .into_iter()
+        .filter(|(n, _, _)| iface_class(n) != "other" || n == "br-lan")
+        .map(|(n, rx, tx)| {
+            json!({ "name": n, "class": iface_class(&n), "rx_bytes": rx, "tx_bytes": tx })
+        })
+        .collect();
+    Value::Array(list)
+}
+
+// #### Explanation: `/proc/meminfo` is in kB.
+fn memory() -> Value {
+    let text = read("/proc/meminfo").unwrap_or_default();
+    let get = |k: &str| -> Option<i64> {
+        text.lines()
+            .find(|l| l.starts_with(k))?
+            .split_whitespace()
+            .nth(1)?
+            .parse::<i64>()
+            .ok()
+            .map(|v| v * 1024)
+    };
+    let total = get("MemTotal:");
+    let available = get("MemAvailable:");
+    json!({
+        "total_bytes": total,
+        "available_bytes": available,
+        "used_bytes": match (total, available) { (Some(t), Some(a)) => Some(t - a), _ => None }
+    })
+}
+/// `df -Pk` rows: fs 1024-blocks used available capacity mount
+fn parse_df(text: &str) -> Vec<(String, i64, i64, i64)> {
+    let mut out = Vec::new();
+    for line in text.lines().skip(1) {
+        let v: Vec<&str> = line.split_whitespace().collect();
+        if v.len() < 6 {
+            continue;
+        }
+        let (Ok(total), Ok(used), Ok(avail)) = (
+            v[1].parse::<i64>(),
+            v[2].parse::<i64>(),
+            v[3].parse::<i64>(),
+        ) else {
+            continue;
+        };
+        out.push((v[5].to_string(), total * 1024, used * 1024, avail * 1024));
+    }
+    out
+}
+fn storage() -> Value {
+    let text = run("df", &["-Pk"]).unwrap_or_default();
+    let rows = parse_df(&text);
+    let wanted = ["/", "/mnt/sdcard", "/mnt/wayne-userdata"];
+    let mut out = Vec::new();
+    for want in wanted {
+        if !Path::new(want).is_dir() {
+            continue;
+        }
+        if let Some((_, total, used, avail)) = rows.iter().find(|(m, _, _, _)| m == want) {
+            out.push(json!({
+                "mount": want, "total_bytes": total, "used_bytes": used, "available_bytes": avail
+            }));
+        }
+    }
+    Value::Array(out)
+}
+
+// #### Explanation: wireless state through netifd (same object the UI polls).
+fn wireless_status() -> Option<Value> {
+    run_json("ubus", &["call", "network.wireless", "status"])
+}
+fn radios(v: &Value) -> Vec<(String, bool, bool)> {
+    let mut out = Vec::new();
+    if let Value::Object(m) = v {
+        for (name, r) in m {
+            out.push((
+                name.clone(),
+                r["up"].as_bool().unwrap_or(false),
+                r["pending"].as_bool().unwrap_or(false),
+            ));
+        }
+    }
+    out
+}
+fn wireless_set(name: &str, up: bool) -> bool {
+    let arg = format!("{{\"device\":\"{name}\"}}");
+    run(
+        "ubus",
+        &["call", "network.wireless", if up { "up" } else { "down" }, &arg],
+    )
+    .is_some()
+}
+fn bluetooth() -> (bool, Option<bool>) {
+    let Ok(rd) = fs::read_dir(RFKILL) else {
+        return (false, None);
+    };
+    let mut names: Vec<String> = rd
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    for n in names {
+        let p = format!("{RFKILL}/{n}");
+        if read(&format!("{p}/type")).as_deref() != Some("bluetooth") {
+            continue;
+        }
+        let soft = flag(&format!("{p}/soft"));
+        let hard = flag(&format!("{p}/hard"));
+        // soft=1 means blocked; a hard block cannot be undone from software.
+        return (true, Some(soft == Some(false) && hard == Some(false)));
+    }
+    (false, None)
+}
+fn bluetooth_set(enabled: bool) -> bool {
+    let Ok(rd) = fs::read_dir(RFKILL) else {
+        return false;
+    };
+    for e in rd.filter_map(|e| e.ok()) {
+        let p = format!("{RFKILL}/{}", e.file_name().to_string_lossy());
+        if read(&format!("{p}/type")).as_deref() != Some("bluetooth") {
+            continue;
+        }
+        return write_checked(&format!("{p}/soft"), if enabled { "0" } else { "1" });
+    }
+    false
+}
+fn modem_connect() -> bool {
+    let ctl = "/usr/lib/wayne/wayne-modem-ctl.sh";
+    if Path::new(ctl).exists() {
+        return run(ctl, &["connect"])
+            .map(|s| s.contains("\"ok\":true"))
+            .unwrap_or(false);
+    }
+    let apn = uci_str("wayne_dash.global.apn").unwrap_or_else(|| "internet".to_string());
+    run("mmcli", &["-m", "any", &format!("--simple-connect=apn={apn}")]).is_some()
+}
+
+// #### Explanation: UIM card status parsing, mirroring the audited radio-lib.
+// The AID is printed as colon-separated hex on the line after `Application ID:`.
+struct UimApp {
+    kind: Option<String>,
+    aid: Option<String>,
+}
+struct UimSlot {
+    slot: i64,
+    card_state: Option<String>,
+    apps: Vec<UimApp>,
+}
+struct Uim {
+    primary_gw_slot: Option<i64>,
+    slots: Vec<UimSlot>,
+}
+fn parse_uim(text: &str) -> Uim {
+    let mut out = Uim { primary_gw_slot: None, slots: Vec::new() };
+    let mut want_aid = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if let Some(rest) = line.strip_prefix("Primary GW:") {
+            // Primary GW:   slot '1', application '1'
+            if let Some(i) = rest.find("slot '") {
+                let tail = &rest[i + 6..];
+                if let Some(end) = tail.find('\'') {
+                    out.primary_gw_slot = tail[..end].parse().ok();
+                }
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Slot [") {
+            if let Some(end) = rest.find(']') {
+                if let Ok(n) = rest[..end].parse::<i64>() {
+                    out.slots.push(UimSlot { slot: n, card_state: None, apps: Vec::new() });
+                }
+            }
+            continue;
+        }
+        let Some(cur) = out.slots.last_mut() else {
+            continue;
+        };
+        if line == "Application ID:" {
+            want_aid = true;
+            continue;
+        }
+        if want_aid {
+            let hex: String = line.chars().filter(|c| *c != ':').collect();
+            if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                if let Some(app) = cur.apps.last_mut() {
+                    app.aid = Some(hex.to_uppercase());
+                }
+            }
+            want_aid = false;
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Card state: '") {
+            cur.card_state = rest.split('\'').next().map(|s| s.to_string());
+            continue;
+        }
+        if line.starts_with("Application [") {
+            cur.apps.push(UimApp { kind: None, aid: None });
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Application type:") {
+            let v = rest.trim().trim_start_matches('\'');
+            if let Some(app) = cur.apps.last_mut() {
+                app.kind = Some(v.split(|c: char| c == ' ' || c == '\'').next().unwrap_or("").to_string());
+            }
+        }
+    }
+    out
+}
+fn usim_aid(slot: &UimSlot) -> Option<&str> {
+    slot.apps
+        .iter()
+        .find(|a| a.kind.as_deref() == Some("usim") && a.aid.is_some())
+        .and_then(|a| a.aid.as_deref())
+}
+
+// #### Explanation: cached SIM inventory written by the Wayne radio collector.
+fn sim_cache() -> Option<Value> {
+    let v = serde_json::from_str::<Value>(&read(UIM_CACHE)?).ok()?;
+    let uptime = read("/proc/uptime")
+        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()))?;
+    let sample = v["sample_uptime"].as_f64()?;
+    let age = uptime - sample;
+    // 180 s, the same freshness window the audited dashboard uses.
+    if !(0.0..180.0).contains(&age) {
+        return None;
+    }
+    Some(v)
+}
+fn sim_switch_capability() -> (Option<i64>, bool, Option<f64>) {
+    let Some(c) = sim_cache() else {
+        return (None, false, None);
+    };
+    let slots = c["slots"].as_array().cloned().unwrap_or_default();
+    let usable = slots
+        .iter()
+        .filter(|s| {
+            s["card_state"].as_str() == Some("present")
+                && s["applications"].as_array().is_some_and(|apps| {
+                    apps.iter().any(|a| {
+                        a["type"].as_str() == Some("usim") && a["aid"].as_str().is_some()
+                    })
+                })
+        })
+        .count();
+    let age = read("/proc/uptime")
+        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()))
+        .zip(c["sample_uptime"].as_f64())
+        .map(|(u, s)| u - s);
+    (c["primary_gw_slot"].as_i64(), usable >= 2, age)
+}
+
+// #### Explanation: everything the UI polls. Only real reads; a missing node is null.
 fn get_all() -> Value {
     let sig = mm(&["--signal-get"]);
     let modem = mm(&[]);
+    let mut rsrp = mm_num(&sig, "/modem/signal/lte/rsrp");
+    let mut rsrq = mm_num(&sig, "/modem/signal/lte/rsrq");
+    let mut rssi = mm_num(&sig, "/modem/signal/lte/rssi");
+    let mut snr = mm_num(&sig, "/modem/signal/lte/snr");
+    let mut source = if rsrp.is_some() || snr.is_some() { "modemmanager" } else { "none" };
+    if source == "none" {
+        if let Some(n) = nas_signal(&modem) {
+            rsrp = n.rsrp;
+            rsrq = n.rsrq;
+            rssi = n.rssi;
+            snr = n.snr;
+            source = "qmicli_nas";
+        }
+    }
+    let wireless = wireless_status();
+    let radio_list: Vec<Value> = wireless
+        .as_ref()
+        .map(|w| {
+            radios(w)
+                .into_iter()
+                .map(|(name, up, pending)| json!({ "name": name, "up": up, "pending": pending }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let wifi_enabled = radio_list.iter().any(|r| r["up"] == json!(true));
+    let (bt_supported, bt_enabled) = bluetooth();
+    let (sim_slot, sim_switch, sim_age) = sim_switch_capability();
+    let modem_state = modem
+        .as_ref()
+        .and_then(|m| m.pointer("/modem/generic/state"))
+        .and_then(Value::as_str)
+        .map(String::from);
+    let airplane_requested = fs::metadata(AIRPLANE_STATE).is_ok();
+    let airplane_verified = if airplane_requested {
+        Some(
+            !matches!(modem_state.as_deref(), Some("enabled") | Some("registered") | Some("connected") | Some("searching"))
+                && !wifi_enabled
+                && (!bt_supported || bt_enabled == Some(false)),
+        )
+    } else {
+        None
+    };
+    let sig_pct = mm_num(&modem, "/modem/generic/signal-quality/value");
     json!({
         "hostname": read("/proc/sys/kernel/hostname"),
+        "uptime_s": read("/proc/uptime").and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok())),
         "battery": {
             "capacity": bat("capacity"),
             "status": read(&format!("{BAT}/status")),
@@ -113,63 +750,514 @@ fn get_all() -> Value {
             "temp_c": bat("temp").map(|v| v as f64 / 10.0),
             "cycle_count": bat("cycle_count"),
             "charge_counter_mah": bat("charge_counter").map(|v| v / 1000),
+            "charge_full_mah": bat("charge_full").map(|v| v / 1000),
+            "charge_full_design_mah": bat("charge_full_design").map(|v| v / 1000),
+            "health": read(&format!("{BAT}/health")),
+            "present": flag(&format!("{BAT}/present")),
+            "technology": read(&format!("{BAT}/technology")),
+            "time_to_full_s": bat("time_to_full_now").filter(|v| *v > 0),
+            "charger_temp_c": bat("charger_temp").map(|v| v as f64 / 10.0),
         },
-        // PLACEHOLDER: confirm which thermal_zone is the CPU on this kernel
-        "thermal": { "cpu_c": num("/sys/class/thermal/thermal_zone0/temp").map(|v| v as f64 / 1000.0) },
+        "usb": {
+            "present": flag(&format!("{USB}/present")),
+            "online": flag(&format!("{USB}/online")),
+            "current_ma": num(&format!("{USB}/input_current_now")).map(|v| v / 1000),
+            "voltage_mv": num(&format!("{USB}/voltage_now")).map(|v| v / 1000),
+            "type": read(&format!("{USB}/real_type")),
+        },
+        "charge": charge_state(),
+        "thermal": thermal(),
         "traffic": { "conntrack_active": num("/proc/sys/net/netfilter/nf_conntrack_count") },
-        "cellular": { "signal": {
-            "rsrp": mm_num(&sig, "/modem/signal/lte/rsrp"),
-            "snr": mm_num(&sig, "/modem/signal/lte/snr"),
-            "pct": mm_num(&modem, "/modem/generic/signal-quality/value"),
-        } }
+        "interfaces": interfaces(),
+        "memory": memory(),
+        "storage": storage(),
+        "wifi": { "available": wireless.is_some(), "enabled": if wireless.is_some() { Some(wifi_enabled) } else { None }, "radios": radio_list },
+        "bluetooth": { "supported": bt_supported, "enabled": bt_enabled },
+        "airplane": { "requested": airplane_requested, "verified": airplane_verified },
+        "cellular": {
+            "signal": {
+                "rsrp": rsrp, "rsrq": rsrq, "rssi": rssi, "snr": snr,
+                "pct": sig_pct, "source": if source == "none" { Value::Null } else { json!(source) }
+            },
+            "state": modem_state,
+            "operator": modem.as_ref().and_then(|m| m.pointer("/modem/3gpp/operator-name")).and_then(Value::as_str),
+            "registration": modem.as_ref().and_then(|m| m.pointer("/modem/3gpp/registration-state")).and_then(Value::as_str),
+            "data": modem_state.as_deref().map(|s| s == "connected"),
+            "sim_slot": sim_slot,
+            "sim_switch": sim_switch,
+            "sim_cache_age_s": sim_age,
+        }
     })
 }
 
-// #### Explanation: band lists come from ModemManager; only supported names are accepted.
+// #### Explanation: band lists come from ModemManager; only advertised names pass.
 fn list_of(m: &Value, k: &str) -> Vec<String> {
-    m.pointer(&format!("/modem/generic/{k}")).and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
+    m.pointer(&format!("/modem/generic/{k}"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .unwrap_or_default()
 }
 fn get_bands() -> Value {
     match mm(&[]) {
-        Some(m) => json!({ "ok": true, "supported": list_of(&m, "supported-bands"), "current": list_of(&m, "current-bands") }),
+        Some(m) => json!({
+            "ok": true,
+            "supported": list_of(&m, "supported-bands"),
+            "current": list_of(&m, "current-bands")
+        }),
         None => fail("modem_unavailable"),
     }
 }
 fn set_bands(i: &Value) -> Value {
-    let Some(m) = mm(&[]) else { return fail("modem_unavailable") };
+    let Some(m) = mm(&[]) else {
+        return fail("modem_unavailable");
+    };
     let ok = list_of(&m, "supported-bands");
-    let want: Vec<&str> = i["bands"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    if want.is_empty() || want.iter().any(|b| !ok.iter().any(|s| s == b)) { return fail("unsupported_band"); }
+    let want: Vec<&str> = i["bands"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    if want.is_empty() || want.iter().any(|b| !ok.iter().any(|s| s == b)) {
+        return fail("unsupported_band");
+    }
     match run("mmcli", &["-m", "any", &format!("--set-current-bands={}", want.join("|"))]) {
         Some(_) => json!({ "ok": true, "count": want.len() }),
         None => fail("mmcli_failed"),
     }
 }
 
+// #### Explanation: torch control. The rear torch is `flashlight` at full scale;
+// the front torch is `led:torch_2` at its 90 mA operational current gated by
+// `led:switch_1`. Readback proves the write took, and the front switch is turned
+// off first so a failed write cannot leave the LED latched on.
 fn set_flash(i: &Value) -> Value {
-    // PLACEHOLDER: verify LED names with `ls /sys/class/leds`
-    let led = match i["target"].as_str() { Some("front") => "led:torch_1", Some("back") => "led:torch_0", _ => return fail("bad_target") };
-    let Some(on) = i["state"].as_bool() else { return fail("invalid_arguments") };
-    match fs::write(format!("/sys/class/leds/{led}/brightness"), if on { "1" } else { "0" }) {
-        Ok(_) => json!({ "ok": true }),
-        Err(_) => fail("led_write_failed"),
+    let target = match i["target"].as_str() {
+        Some("front") => "front",
+        Some("back") => "back",
+        _ => return fail("bad_target"),
+    };
+    let Some(on) = i["state"].as_bool() else {
+        return fail("invalid_arguments");
+    };
+    if target == "back" {
+        let Some(max) = num(&format!("{FLASH_BACK}/max_brightness")) else {
+            return fail("led_unavailable");
+        };
+        let want = if on { max.to_string() } else { "0".to_string() };
+        if !write_checked(&format!("{FLASH_BACK}/brightness"), &want) {
+            return fail("led_write_failed");
+        }
+        return json!({ "ok": true, "target": "back", "on": on,
+                       "brightness": num(&format!("{FLASH_BACK}/brightness")) });
     }
+    let (Some(max), Some(switch_max)) = (
+        num(&format!("{FLASH_FRONT}/max_brightness")),
+        num(&format!("{FLASH_FRONT_SWITCH}/max_brightness")),
+    ) else {
+        return fail("led_unavailable");
+    };
+    if max < 90 || switch_max < 1 {
+        return fail("led_unavailable");
+    }
+    if !write_checked(&format!("{FLASH_FRONT_SWITCH}/brightness"), "0") {
+        return fail("led_write_failed");
+    }
+    let want = if on { 90 } else { 0 };
+    if !write_checked(&format!("{FLASH_FRONT}/brightness"), &want.to_string()) {
+        let _ = write_checked(&format!("{FLASH_FRONT_SWITCH}/brightness"), "0");
+        return fail("led_write_failed");
+    }
+    if on && !write_checked(&format!("{FLASH_FRONT_SWITCH}/brightness"), "1") {
+        let _ = write_checked(&format!("{FLASH_FRONT_SWITCH}/brightness"), "0");
+        return fail("led_write_failed");
+    }
+    let lit = num(&format!("{FLASH_FRONT_SWITCH}/brightness")) == Some(if on { 1 } else { 0 })
+        && num(&format!("{FLASH_FRONT}/brightness")) == Some(want);
+    if !lit {
+        let _ = write_checked(&format!("{FLASH_FRONT_SWITCH}/brightness"), "0");
+        return fail("led_readback_mismatch");
+    }
+    json!({ "ok": true, "target": "front", "on": on, "brightness": want })
 }
-fn fail(e: &str) -> Value { json!({ "ok": false, "error": e }) }
+
+// #### Explanation: data usage. vnstat2 is a package dependency; when it is not
+// installed (or has no database yet) the real /proc/net/dev counters are returned
+// instead and `source` says so. Nothing is estimated.
+fn vnstat_buckets(v: &Value, period: &str) -> (Vec<String>, Vec<(i64, i64)>) {
+    let key = if period == "day" { "hours" } else { "days" };
+    let arr = v.pointer(&format!("/traffic/{key}")).and_then(Value::as_array);
+    let mut labels = Vec::new();
+    let mut values = Vec::new();
+    if let Some(a) = arr {
+        let skip = if period == "week" { a.len().saturating_sub(7) } else if period == "month" { a.len().saturating_sub(30) } else { a.len().saturating_sub(24) };
+        for e in a.iter().skip(skip) {
+            let label = if period == "day" {
+                e.pointer("/date/hour").and_then(Value::as_i64).map(|h| format!("{h:02}h"))
+            } else {
+                let m = e.pointer("/date/month").and_then(Value::as_i64);
+                let d = e.pointer("/date/day").and_then(Value::as_i64);
+                match (m, d) {
+                    (Some(m), Some(d)) => Some(format!("{m:02}/{d:02}")),
+                    _ => None,
+                }
+            };
+            labels.push(label.unwrap_or_default());
+            values.push((
+                e["rx"].as_i64().unwrap_or(0),
+                e["tx"].as_i64().unwrap_or(0),
+            ));
+        }
+    }
+    (labels, values)
+}
+fn usage_vnstat(period: &str) -> Option<Value> {
+    let v = run_json("vnstat", &["--json"])?;
+    let ifaces = v.pointer("/interfaces")?.as_array()?;
+    if ifaces.is_empty() {
+        return None;
+    }
+    let mut totals: BTreeMap<&'static str, (i64, i64, Vec<String>)> = BTreeMap::new();
+    let mut srx: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
+    let mut stx: BTreeMap<&'static str, Vec<i64>> = BTreeMap::new();
+    let mut month: BTreeMap<&'static str, (i64, i64)> = BTreeMap::new();
+    let mut labels: Vec<String> = Vec::new();
+    for iface in ifaces {
+        let Some(name) = iface["name"].as_str() else {
+            continue;
+        };
+        let class = iface_class(name);
+        let e = totals.entry(class).or_insert((0, 0, Vec::new()));
+        e.0 += iface["traffic"]["total"]["rx"].as_i64().unwrap_or(0);
+        e.1 += iface["traffic"]["total"]["tx"].as_i64().unwrap_or(0);
+        e.2.push(name.to_string());
+        let (lb, vals) = vnstat_buckets(iface, period);
+        if labels.len() < lb.len() {
+            labels = lb;
+        }
+        let r = srx.entry(class).or_insert_with(|| vec![0; vals.len()]);
+        let t = stx.entry(class).or_insert_with(|| vec![0; vals.len()]);
+        for (i, (rx, tx)) in vals.iter().enumerate() {
+            if i < r.len() {
+                r[i] += rx;
+            }
+            if i < t.len() {
+                t[i] += tx;
+            }
+        }
+        if let Some(m) = iface
+            .pointer("/traffic/months")
+            .and_then(Value::as_array)
+            .and_then(|a| a.last())
+        {
+            let e = month.entry(class).or_insert((0, 0));
+            e.0 += m["rx"].as_i64().unwrap_or(0);
+            e.1 += m["tx"].as_i64().unwrap_or(0);
+        }
+    }
+    let cls = |k: &str| -> Value {
+        totals
+            .get(k)
+            .map(|(rx, tx, ifs)| json!({ "rx_bytes": rx, "tx_bytes": tx, "interfaces": ifs }))
+            .unwrap_or(Value::Null)
+    };
+    let mon = |k: &str| -> Value {
+        month
+            .get(k)
+            .map(|(rx, tx)| json!({ "rx_bytes": rx, "tx_bytes": tx }))
+            .unwrap_or(Value::Null)
+    };
+    Some(json!({
+        "source": "vnstat",
+        "period": period,
+        "since": Value::Null,
+        "cellular": cls("cellular"),
+        "wifi": cls("wifi"),
+        "usb": cls("usb"),
+        "labels": labels,
+        "series": {
+            "cellular_rx": srx.get("cellular").cloned().unwrap_or_default(),
+            "cellular_tx": stx.get("cellular").cloned().unwrap_or_default(),
+            "wifi_rx": srx.get("wifi").cloned().unwrap_or_default(),
+            "wifi_tx": stx.get("wifi").cloned().unwrap_or_default(),
+        },
+        "month": {
+            "cellular": mon("cellular"),
+            "wifi": mon("wifi"),
+            "usb": mon("usb"),
+        }
+    }))
+}
+fn usage_proc() -> Value {
+    let rows = read("/proc/net/dev")
+        .map(|t| proc_net_dev(&t))
+        .unwrap_or_default();
+    let mut totals: BTreeMap<&'static str, (i64, i64, Vec<String>)> = BTreeMap::new();
+    for (name, rx, tx) in rows {
+        let class = iface_class(&name);
+        if class == "other" {
+            continue;
+        }
+        let e = totals.entry(class).or_insert((0, 0, Vec::new()));
+        e.0 += rx;
+        e.1 += tx;
+        e.2.push(name);
+    }
+    let cls = |k: &str| -> Value {
+        totals
+            .get(k)
+            .map(|(rx, tx, ifs)| json!({ "rx_bytes": rx, "tx_bytes": tx, "interfaces": ifs }))
+            .unwrap_or(Value::Null)
+    };
+    json!({
+        "source": "proc_net_dev",
+        "since": "boot",
+        "cellular": cls("cellular"),
+        "wifi": cls("wifi"),
+        "usb": cls("usb"),
+        "labels": [],
+        "series": { "cellular_rx": [], "cellular_tx": [], "wifi_rx": [], "wifi_tx": [] },
+        "month": { "cellular": Value::Null, "wifi": Value::Null, "usb": Value::Null }
+    })
+}
+fn get_usage(i: &Value) -> Value {
+    let period = match i["period"].as_str().unwrap_or("month") {
+        "day" | "d" | "today" => "day",
+        "week" | "w" => "week",
+        _ => "month",
+    };
+    let mut out = usage_vnstat(period).unwrap_or_else(|| {
+        let mut p = usage_proc();
+        p["period"] = json!(period);
+        p
+    });
+    // Quota comes from the package's own UCI; used_gb only when a real month
+    // total exists, otherwise null (never a guess).
+    let quota_gb = uci_str("wayne_dash.global.monthly_quota_gb").and_then(|s| s.parse::<f64>().ok());
+    let month_rx = out
+        .pointer("/month/cellular/rx_bytes")
+        .and_then(Value::as_i64);
+    let month_tx = out
+        .pointer("/month/cellular/tx_bytes")
+        .and_then(Value::as_i64);
+    let used = month_rx.zip(month_tx).map(|(rx, tx)| rx + tx);
+    if let Value::Object(m) = &mut out {
+        m.insert(
+            "quota".into(),
+            json!({
+                "monthly_gb": quota_gb,
+                "used_gb": used.map(|b| b as f64 / 1e9),
+                "pct": match (quota_gb, used) {
+                    (Some(q), Some(b)) if q > 0.0 => Some(b as f64 / 1e9 / q * 100.0),
+                    _ => None
+                },
+                "source": if used.is_some() { "vnstat_month" } else { "unavailable" }
+            }),
+        );
+        m.insert("ok".into(), json!(true));
+    }
+    out
+}
+
+// #### Explanation: switch the data SIM by moving the UIM primary-GW provisioning
+// session to the other slot. Guards, order and readback mirror the audited
+// dashboard: a second present USIM is required, the bearer is dropped first, and
+// success is only claimed after the provisioning mapping reads back.
+fn switch_sim(i: &Value) -> Value {
+    if i["confirmation"].as_str() != Some(SIM_CONFIRM) {
+        return fail("confirmation_required");
+    }
+    let want_slot = i["sim"].as_i64().unwrap_or(0);
+    let Some(modem) = mm(&[]) else {
+        return fail("modem_unavailable");
+    };
+    let Some(dev) = qrtr_device(&Some(modem.clone())) else {
+        return fail("modem_port_unavailable");
+    };
+    let Some(text) = run("qmicli", &["-d", &dev, "--uim-get-card-status"]) else {
+        return fail("uim_status_unavailable");
+    };
+    let sim = parse_uim(&text);
+    let usable: Vec<(i64, String)> = sim
+        .slots
+        .iter()
+        .filter(|s| s.card_state.as_deref() == Some("present"))
+        .filter_map(|s| usim_aid(s).map(|aid| (s.slot, aid.to_string())))
+        .collect();
+    if usable.len() < 2 {
+        return fail_detail(
+            "second_usim_required",
+            &format!("only {} slot holds a readable USIM", usable.len()),
+        );
+    }
+    let from = sim.primary_gw_slot;
+    let target = if want_slot > 0 {
+        usable.iter().find(|(s, _)| *s == want_slot).cloned()
+    } else {
+        usable.iter().find(|(s, _)| Some(*s) != from).cloned()
+    };
+    let Some((to_slot, to_aid)) = target else {
+        return fail("no_alternate_slot");
+    };
+    if Some(to_slot) == from {
+        return fail("already_on_slot");
+    }
+    let connected = modem.pointer("/modem/generic/state").and_then(Value::as_str) == Some("connected");
+    if connected && run("/usr/lib/wayne/wayne-modem-ctl.sh", &["disconnect"]).is_none() {
+        if run("mmcli", &["-m", "any", "--simple-disconnect"]).is_none() {
+            return fail("disconnect_failed");
+        }
+    }
+    let session = format!(
+        "session-type={SIM_SESSION_TYPE},activate=yes,slot={to_slot},aid={to_aid}"
+    );
+    if run("qmicli", &["-d", &dev, "--uim-change-provisioning-session", &session]).is_none() {
+        if connected {
+            modem_connect();
+        }
+        return fail("switch_refused");
+    }
+    // Invalidate the radio collector cache and read the mapping back.
+    let _ = fs::remove_file("/var/run/wayne-radio/sim.json");
+    let _ = fs::remove_file("/var/run/wayne-radio/status.json");
+    let now = run("qmicli", &["-d", &dev, "--uim-get-card-status"])
+        .map(|t| parse_uim(&t))
+        .and_then(|u| u.primary_gw_slot);
+    if now != Some(to_slot) {
+        if connected {
+            modem_connect();
+        }
+        return fail_detail(
+            "switch_not_applied",
+            &format!("primary GW slot reads back as {}", now.map_or("unknown".into(), |v| v.to_string())),
+        );
+    }
+    let reconnected = if connected { modem_connect() } else { false };
+    json!({
+        "ok": true, "verified": true, "from_slot": from, "to_slot": to_slot,
+        "reconnected": reconnected,
+        "detail": format!(
+            "Data SIM moved to slot {to_slot} (was slot {}). Provisioning read back. {}",
+            from.map_or("?".into(), |v| v.to_string()),
+            if reconnected { "Mobile data is reconnecting on the new SIM." } else { "Reconnect mobile data to use the new SIM." }
+        )
+    })
+}
+
+// #### Explanation: airplane mode. The pre-change radio state is journaled to
+// /var/run/wayne-dashboard-airplane.json before the first write, so a partial
+// failure always has an explicit restore path; the schema is the same one
+// luci-app-wayne-dashboard writes, so either UI can turn it off.
+fn airplane_state() -> Option<Value> {
+    serde_json::from_str(&read(AIRPLANE_STATE)?).ok()
+}
+fn set_airplane(i: &Value) -> Value {
+    if i["confirmation"].as_str() != Some(AIRPLANE_CONFIRM) {
+        return fail("confirmation_required");
+    }
+    let Some(on) = i["state"].as_bool() else {
+        return fail("invalid_arguments");
+    };
+    if on {
+        if airplane_state().is_some() {
+            return fail("airplane_already_requested");
+        }
+        let Some(modem) = mm(&[]) else {
+            return fail("modem_unavailable");
+        };
+        let state = modem
+            .pointer("/modem/generic/state")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        let Some(wireless) = wireless_status() else {
+            return fail("wireless_status_unavailable");
+        };
+        let list = radios(&wireless);
+        let (bt_supported, bt_enabled) = bluetooth();
+        let mut saved_radios = Vec::new();
+        for (name, up, pending) in &list {
+            if *up {
+                saved_radios.push(json!({ "name": name, "up": up, "pending": pending }));
+            }
+        }
+        let saved = json!({
+            "modem": !matches!(state.as_str(), "disabled" | "disabling"),
+            "data": state == "connected",
+            "radios": saved_radios,
+            "bluetooth": if bt_supported { json!(bt_enabled) } else { Value::Null }
+        });
+        if fs::write(AIRPLANE_STATE, saved.to_string()).is_err() {
+            return fail("airplane_state_unwritable");
+        }
+        let mut errors: Vec<String> = Vec::new();
+        if run("mmcli", &["-m", "any", "--disable"]).is_none() {
+            errors.push("modem_disable_failed".into());
+        }
+        for (name, _, _) in &list {
+            if !wireless_set(name, false) {
+                errors.push(format!("wifi_down_failed:{name}"));
+            }
+        }
+        if bt_supported && bt_enabled == Some(true) && !bluetooth_set(false) {
+            errors.push("bluetooth_disable_failed".into());
+        }
+        if !errors.is_empty() {
+            return json!({ "ok": false, "error": "airplane_partial", "errors": errors,
+                           "detail": "Radios requested off but not all confirmed; the restore state is saved." });
+        }
+        return json!({ "ok": true, "pending": true,
+                       "detail": "Radios requested off. Check the live states; USB management stays available." });
+    }
+    let Some(saved) = airplane_state() else {
+        return fail("no_airplane_state");
+    };
+    let mut errors: Vec<String> = Vec::new();
+    if saved["modem"].as_bool() == Some(true) && run("mmcli", &["-m", "any", "--enable"]).is_none() {
+        errors.push("modem_enable_failed".into());
+    }
+    for r in saved["radios"].as_array().cloned().unwrap_or_default() {
+        if let Some(name) = r["name"].as_str() {
+            if !wireless_set(name, true) {
+                errors.push(format!("wifi_up_failed:{name}"));
+            }
+        }
+    }
+    if saved["bluetooth"].as_bool() == Some(true) && !bluetooth_set(true) {
+        errors.push("bluetooth_enable_failed".into());
+    }
+    if !errors.is_empty() {
+        return json!({ "ok": false, "error": "airplane_restore_partial", "errors": errors,
+                       "detail": "Restore state kept so the remaining radios can be restored." });
+    }
+    let _ = fs::remove_file(AIRPLANE_STATE);
+    let data = if saved["data"].as_bool() == Some(true) {
+        Some(modem_connect())
+    } else {
+        None
+    };
+    json!({ "ok": true, "pending": true, "data_restored": data,
+            "detail": "Previous radio states requested. Wi-Fi and LTE registration may take a moment." })
+}
 
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("daemon") => daemon(),
         Some("restore") => restore(),
-        Some("list") => println!("{}", json!({
-            "get_all": {}, "get_bands": {}, "get_power_policy": {}, "get_usage": { "period": "s" },
-            "set_flash": { "target": "s", "state": true }, "switch_sim": { "sim": 1 }, "set_airplane": { "state": true },
-            "set_power_policy": { "charge_limit_enabled": true, "stop_charging_pct": 1,
-                                  "low_battery_shutdown_enabled": true, "shutdown_pct": 1 },
-            "set_allowed_bands": { "bands": [] }
-        })),
+        Some("list") => println!(
+            "{}",
+            json!({
+                "get_all": {},
+                "get_bands": {},
+                "get_power_policy": {},
+                "get_usage": { "period": "s" },
+                "set_flash": { "target": "s", "state": true },
+                "switch_sim": { "sim": 1, "confirmation": "s" },
+                "set_airplane": { "state": true, "confirmation": "s" },
+                "set_power_policy": { "charge_limit_enabled": true, "stop_charging_pct": 1,
+                                      "low_battery_shutdown_enabled": true, "shutdown_pct": 1 },
+                "set_allowed_bands": { "bands": [] }
+            })
+        ),
         Some("call") => {
             let mut s = String::new();
             let _ = io::stdin().read_to_string(&mut s);
@@ -178,14 +1266,128 @@ fn main() {
                 Some("get_all") => get_all(),
                 Some("get_bands") => get_bands(),
                 Some("get_power_policy") => policy_json(),
+                Some("get_usage") => get_usage(&i),
                 Some("set_power_policy") => set_policy(&i),
                 Some("set_allowed_bands") => set_bands(&i),
                 Some("set_flash") => set_flash(&i),
-                // PLACEHOLDER: get_usage (vnstat), switch_sim, set_airplane
-                _ => fail("not_implemented"),
+                Some("switch_sim") => switch_sim(&i),
+                Some("set_airplane") => set_airplane(&i),
+                _ => fail("unknown_method"),
             };
             println!("{out}");
         }
         _ => eprintln!("usage: list | call <method> | daemon | restore"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Captured from `qmicli -d qrtr://0 --uim-get-card-status` on the device.
+    const UIM: &str = "[qrtr://0] Successfully got card status\n\
+Provisioning applications:\n\
+\tPrimary GW:   slot '1', application '1'\n\
+\tPrimary 1X:   session doesn't exist\n\
+Slot [1]:\n\
+\tCard state: 'present'\n\
+\tApplication [1]:\n\
+\t\tApplication type:  'usim (2)'\n\
+\t\tApplication state: 'ready'\n\
+\t\tApplication ID:\n\
+\t\t\tA0:00:00:00:87:10:02:F2:30:FF:01:89:07:02:00:00\n\
+\tApplication [2]:\n\
+\t\tApplication type:  'isim (5)'\n\
+\t\tApplication state: 'detected'\n\
+\t\tApplication ID:\n\
+\t\t\tA0:00:00:00:87:10:04:F2:30:FF:01:89:07:02:00:00\n\
+Slot [2]:\n\
+\tCard state: 'present'\n\
+\tApplication [1]:\n\
+\t\tApplication type:  'usim (2)'\n\
+\t\tApplication state: 'detected'\n\
+\t\tApplication ID:\n\
+\t\t\tA0:00:00:00:87:10:02:FF:86:11:04:89:FF:FF:FF:FF\n";
+
+    #[test]
+    fn uim_parses_two_slots() {
+        let u = parse_uim(UIM);
+        assert_eq!(u.primary_gw_slot, Some(1));
+        assert_eq!(u.slots.len(), 2);
+        assert_eq!(u.slots[0].card_state.as_deref(), Some("present"));
+        assert_eq!(
+            usim_aid(&u.slots[0]),
+            Some("A0000000871002F230FF018907020000")
+        );
+        assert_eq!(usim_aid(&u.slots[1]), Some("A0000000871002FF86110489FFFFFFFF"));
+        assert_eq!(u.slots[0].apps[1].kind.as_deref(), Some("isim"));
+    }
+
+    #[test]
+    fn cpu_zones_are_named_not_numbered() {
+        assert!(cpu_zone("cpu"));
+        assert!(cpu_zone("cpuss-0-usr"));
+        assert!(cpu_zone("cpu-1-0-usr"));
+        assert!(cpu_zone("cpuss-2"));
+        assert!(!cpu_zone("cpuss-0-step"));
+        assert!(!cpu_zone("pm660-tz"));
+        assert!(!cpu_zone("gpu-usr"));
+        assert!(!cpu_zone("battery"));
+    }
+
+    #[test]
+    fn nas_signal_parses_lte_block() {
+        let text = "[qrtr://0] Successfully got signal info\nLTE:\n\tRSSI: '-74 dBm'\n\
+\tRSRQ: '-14 dB'\n\tRSRP: '-109 dBm'\n\tSNR: '2.8 dB'\n";
+        let l = parse_nas_signal(text);
+        assert_eq!(l.rssi, Some(-74.0));
+        assert_eq!(l.rsrq, Some(-14.0));
+        assert_eq!(l.rsrp, Some(-109.0));
+        assert_eq!(l.snr, Some(2.8));
+    }
+
+    #[test]
+    fn proc_net_dev_rows() {
+        let text = "Inter-|   Receive |  Transmit\n face |bytes packets\n\
+  rmnet_data0:  703739    5229    0    0    0     0          0         0  1706374    8151    0    0    0     0       0          0\n\
+    wlan0: 2255411    9034    0    0    0     0          0         0  2547070    7520    0    5    0     0       0          0\n";
+        let rows = proc_net_dev(text);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("rmnet_data0".into(), 703739, 1706374));
+        assert_eq!(iface_class("wlan0"), "wifi");
+        assert_eq!(iface_class("usb0"), "usb");
+    }
+
+    // Shape of `vnstat --json` (vnstat 2.x schema: interfaces[].traffic.{total,hours,days,months}).
+    #[test]
+    fn vnstat_buckets_and_labels() {
+        let v: Value = serde_json::from_str(
+            r#"{"name":"rmnet_data0","traffic":{"total":{"rx":703739,"tx":1706374},
+            "hours":[{"date":{"year":2026,"month":12,"day":14,"hour":21},"rx":10,"tx":20},
+                     {"date":{"year":2026,"month":12,"day":14,"hour":22},"rx":30,"tx":40}],
+            "days":[{"date":{"year":2026,"month":12,"day":13},"rx":1,"tx":2},
+                    {"date":{"year":2026,"month":12,"day":14},"rx":3,"tx":4}],
+            "months":[{"date":{"year":2026,"month":11},"rx":5,"tx":6},
+                      {"date":{"year":2026,"month":12},"rx":7,"tx":8}]}}"#,
+        )
+        .unwrap();
+        let (labels, vals) = vnstat_buckets(&v, "day");
+        assert_eq!(labels, vec!["21h".to_string(), "22h".to_string()]);
+        assert_eq!(vals, vec![(10, 20), (30, 40)]);
+        let (labels, vals) = vnstat_buckets(&v, "week");
+        assert_eq!(labels, vec!["12/13".to_string(), "12/14".to_string()]);
+        assert_eq!(vals.len(), 2);
+        let (_, vals) = vnstat_buckets(&v, "month");
+        assert_eq!(vals, vec![(1, 2), (3, 4)]);
+    }
+
+    #[test]
+    fn df_rows() {
+        let text = "Filesystem           1024-blocks    Used Available Capacity Mounted on\n\
+/dev/mmcblk0p61        6022712    519524   5176300   9% /\n";
+        let rows = parse_df(text);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "/");
+        assert_eq!(rows[0].1, 6022712 * 1024);
     }
 }

@@ -33,13 +33,31 @@ The backend controls the modem with `mmcli`. Do not let `uqmi` manage the same m
 
 ## 3. Kernel paths used by the backend
 #### Explanation
-These are assumptions until you check them on the device.
+Every path below was read back on the device (Mi 6X / wayne, ImmortalWrt 25.12.1,
+kernel `4.19.325-LKGeek-devhamid-remastered`, aarch64) on 2026-12-14. The raw
+`ls`/`mmcli`/`qmicli` captures that back each one are in
+[`docs/evidence/t_3e1250d8-backend-device-verification.md`](../../docs/evidence/t_3e1250d8-backend-device-verification.md).
+Where a node does not exist the field is `null`; a refused write returns
+`{"ok":false,"error":"..."}`. Nothing is invented.
 
-- Battery: `/sys/class/power_supply/battery/` (`capacity`, `status`, `current_now`, `voltage_now`, `temp`, `cycle_count`, `charge_counter`, `constant_charge_current_max`)
-- USB power: `/sys/class/power_supply/usb/online`
-- CPU temperature: `/sys/class/thermal/thermal_zone0/temp`
-- Flash LEDs: `/sys/class/leds/led:torch_0/brightness` (back), `led:torch_1` (front)
-- Connection count: `/proc/sys/net/netfilter/nf_conntrack_count`
+| Reading | Path / command | Verified note |
+| --- | --- | --- |
+| Battery | `/sys/class/power_supply/battery/{capacity,status,current_now,voltage_now,temp,cycle_count,charge_counter,charge_full,charge_full_design,health,present,technology,time_to_full_now,charger_temp}` | all present |
+| USB input | `/sys/class/power_supply/usb/{present,input_current_now,voltage_now,real_type,online}` | **`online` is 0 while charging**; presence is read from `present` |
+| Charge restriction | `/sys/class/qcom-battery/{restrict_chg,restrict_cur}`, `main/constant_charge_current_max`, `parallel/input_suspend` | inhibited = `restrict_chg=1`, `restrict_cur=0`, `main_fcc=0`, `parallel=1` |
+| CPU temperature | `/sys/class/thermal/thermal_zoneN/{type,temp}` | **zone numbers are not CPU**; zone0 is `pm660-tz`. CPU = peak of `cpu*`/`cpuss*` (`-usr`) types; battery = `type == battery` |
+| Torch LEDs | `/sys/class/leds/flashlight` (rear, max 255), `led:torch_2` (front, max 150, 90 mA operating) + `led:switch_1` gate | `led:torch_0`/`led:torch_1` are the rear camera flash channels, **not** a front torch |
+| SIM slot map | `qmicli -d qrtr://0 --uim-get-card-status`, `--uim-change-provisioning-session session-type=primary-gw-provisioning,...` | `mmcli --set-primary-sim-slot` is rejected (`Get Slot Status NotSupported`) |
+| LTE signal | `mmcli -m any --signal-get` (often `--`), fallback `qmicli -d qrtr://0 --nas-get-signal-info` | ModemManager signal polling is off on this image |
+| Modem port | `mmcli -m any` → `generic.primary-port` (`qrtr0`) + `/sys/class/modem-boot/modem0/state` | QMI over QRTR, not a serial port |
+| Connection count | `/proc/sys/net/netfilter/nf_conntrack_count` | |
+| Traffic | `vnstat --json` when the package is installed, else `/proc/net/dev` (`source` says which) | `vnstat` is not in the base image; `vnstat2` is a package dependency |
+| Airplane journal | `/var/run/wayne-dashboard-airplane.json` | same file/schema as `luci-app-wayne-dashboard` |
+
+ubus object `wayne.telemetry` (rpcd plugin): `get_all`, `get_bands`,
+`get_power_policy`, `get_usage`, `set_flash`, `switch_sim`, `set_airplane`,
+`set_power_policy`, `set_allowed_bands` — all implemented; there is no
+`not_implemented` fallback left.
 
 ## 4. Build
 #### Explanation
@@ -110,11 +128,20 @@ Dashboard, Modem & bearer, Radio).
 
 ## 7. Safety and current limits
 #### Explanation
-- Verify the charging and LED paths before using those controls.
-- The charge limit is off by default. Low-battery shutdown is **on** by default at 3%.
-- Many Usage, Wi-Fi, Storage, System and Thermal values are still mock data.
-- The **Modem & bearer** and **Radio** tabs are the existing, working pages moved
-  into this package; the Dashboard tab is the one that still mixes sample data.
+- Charging, LED and radio paths are read from the real nodes listed in §3; the
+  backend refuses to vote on the charge restriction while
+  `/usr/lib/wayne/charge.uc` (luci-app-wayne-charge) exists, because two writers
+  on one restriction is how a limit gets silently released.
+- The charge limit is off by default. Low-battery shutdown is **on** by default at
+  3% and needs two consecutive low readings with USB absent.
+- `switch_sim` requires `confirmation="confirm-sim-switch"`, `set_airplane`
+  requires `confirmation="confirm-airplane"`, and both read their result back
+  before reporting success.
+- The Dashboard tab still mixes sample series; wiring it to `get_all`/`get_usage`
+  is the frontend task. The **Modem & bearer** and **Radio** tabs are the existing,
+  working pages moved into this package.
 - The Rust backend and the UI build are compile-tested (`./build-all.sh` exits 0,
-  `aarch64` static binary + `app.js` land in `files/`), but nothing has been run on
-  the device yet.
+  `aarch64` static binary + `app.js` land in `files/`). The backend's device reads
+  were captured from the running phone, but the built binary has not yet been
+  executed on the device, and the charge-inhibit / SIM-switch / airplane writes
+  have deliberately not been exercised.
