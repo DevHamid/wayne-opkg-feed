@@ -142,6 +142,25 @@ The shifu operator's key is retained in the profile-private
 or printed. CI verifies the committed APK lane without signing secrets. The
 opkg `make-index.py`/`Packages.gz` lane remains independent and unchanged.
 
+## `luci-app-wayne-modemmanager` (source-built, in progress)
+
+`packages/luci-app-wayne-modemmanager/` is the merged Modem + Radio app: a
+React 18 + Tailwind v4 UI built by Vite into one `app.js`, plus a Rust rpcd
+plugin (`wayne.telemetry`) cross-compiled to `aarch64-unknown-linux-musl`.
+
+It is **not** in the feed yet. First gate — the local build — is green:
+`./build-all.sh` exits 0 from a clean clone and produces
+
+| Output | Check |
+| --- | --- |
+| `files/www/luci-static/resources/wayne-dash/app.js` | 263 kB, contains `mountWayneDashboard` |
+| `files/usr/libexec/rpcd/wayne.telemetry` | `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped` |
+
+Toolchain pinned by `frontend-web/package-lock.json` + `backend-rust/Cargo.lock`;
+versions and the `rust-lld` (no external musl gcc) linker note are in the package
+[README](packages/luci-app-wayne-modemmanager/README.md#4-build). Next gates:
+device-verified sysfs paths, then the SDK/CI packaging workflow.
+
 ## Credits
 
 Packages are built and maintained by their upstream authors — this feed only

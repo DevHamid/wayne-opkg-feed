@@ -43,6 +43,27 @@ cd luci-app-wayne-modemmanager
 ./build-all.sh
 ```
 
+Verified toolchain (first green run, `./build-all.sh` exits 0 from a clean clone):
+
+| Tool | Version |
+| --- | --- |
+| node | v26.12.1 |
+| npm | 12.2.2 |
+| rustc / cargo | 1.100.1 (LLVM 23.1.5) |
+| rust target | `aarch64-unknown-linux-musl` (rustup stable) |
+| vite | 6.4.6 |
+| react / react-dom | 18.3.1 |
+| tailwindcss + `@tailwindcss/vite` | 4.3.5 |
+| serde_json | 1.0.157 (`Cargo.lock` committed) |
+
+No external musl toolchain is needed: `backend-rust/.cargo/config.toml` sets
+`linker = "rust-lld"`, which rustc resolves from the rustup toolchain's sysroot
+(`lib/rustlib/<host>/bin/rust-lld`) — it is not on `PATH` and `aarch64-linux-musl-gcc`
+does not have to be installed. The result is
+`ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped`.
+`frontend-web/package-lock.json` and `backend-rust/Cargo.lock` are committed, so
+both halves build reproducibly.
+
 ## 5. Package with the OpenWrt SDK
 #### Explanation
 Run step 4 first. The SDK only packages the files that were already built.
@@ -84,4 +105,6 @@ Then open LuCI and go to Status -> Wayne Expressive.
 - Verify the charging and LED paths before using those controls.
 - The charge limit is off by default. Low-battery shutdown is **on** by default at 3%.
 - Many Usage, Wi-Fi, Storage, System and Thermal values are still mock data.
-- The Rust backend and UI build have not been compile-tested yet.
+- The Rust backend and the UI build are compile-tested (`./build-all.sh` exits 0,
+  `aarch64` static binary + `app.js` land in `files/`), but nothing has been run on
+  the device yet.
