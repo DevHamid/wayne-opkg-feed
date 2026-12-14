@@ -108,6 +108,11 @@ jobs:
             echo "::error::No .ipk produced for ${PKG}"; exit 1
           fi
 
+      - name: Set the runtime Depends on the .ipk
+        run: |
+          python3 feed/set-ipk-depends.py \
+            feed/${PKG_DIR}/${PKG}_${PKG_VERSION}_all.ipk
+
       - name: Verify .ipk control record
         run: |
           python3 - <<'PY'
@@ -128,16 +133,21 @@ jobs:
           assert fields['Package'] == os.environ['PKG'], fields
           assert fields['Version'] == os.environ['PKG_VERSION'], fields.get('Version')
           assert fields.get('Architecture', 'all') == 'all', fields.get('Architecture')
-          assert os.environ['PKG'] in fields.get('Depends', ''), fields.get('Depends')
-          print('control record OK:', fields['Version'], fields.get('Architecture'))
-          # Fail the build if the payload is empty or contains a native binary.
+          assert 'luci-base' in fields.get('Depends', ''), fields.get('Depends')
           with tarfile.open(ipk, 'r:*') as outer:
               dname = next(m.name for m in outer.getmembers()
                            if m.name.lstrip('./').startswith('data.tar'))
               with tarfile.open(fileobj=io.BytesIO(outer.extractfile(dname).read()), mode='r:*') as data:
                   files = [m for m in data.getmembers() if m.isfile()]
                   assert files, 'empty payload'
-          print('payload files:', len(files))
+                  for m in files:
+                      rel = m.name.lstrip('./')
+                      if rel.startswith('www/') or rel.startswith('usr/'):
+                          continue
+                      raise SystemExit(f'unexpected payload path: {m.name}')
+          print('payload files:', len(files), '->', [m.name for m in files])
+          print('control record OK:', fields['Version'], fields.get('Architecture'),
+                '| Depends:', fields.get('Depends'))
           PY
 
       - name: Upload .ipk for the apk job

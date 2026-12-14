@@ -30,7 +30,14 @@ define Package/luci-app-wayne-modem
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=Wayne Modem page (consolidated)
-  DEPENDS:=+libc +luci-base
+  # Deliberately empty: this package is pure data (JS/CSS/SVG/JSON) and has no
+  # build-time dependency. Declaring luci-base here would make the SDK compile
+  # the luci-base chain first, and the 24.10.4 SDK's three GitHub sources
+  # (jow-/ucode, jow-/lucihttp, jow-/csstidy-cpp) no longer reproduce their
+  # recorded hashes, so that build dies before reaching this package.
+  # The runtime requirement is written into the ipk control record by
+  # set-ipk-depends.py, which CI runs after the SDK build.
+  DEPENDS:=
   PKGARCH:=all
   URL:=https://github.com/DevHamid/wayne-opkg-feed
 endef
