@@ -15,6 +15,29 @@ export const NAV_ITEMS = [
   { id: 'thermal', label: 'Thermal', icon: 'M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z' },
 ];
 
+// #### Explanation: the theme owns the navigation, so we drive its own controls
+// instead of drawing a second drawer. shadcn splits the two cases: below 768px
+// #sidebar-hamburger opens #sidebar[data-drawer-open]; on desktop
+// #sidebar-toggle-btn flips #sidebar[data-collapsed]. Clicking the theme's own
+// button keeps its aria state, Escape handling and overlay working.
+export function openLuciNavigation() {
+  const narrow = window.matchMedia('(max-width: 767.98px)').matches;
+  const hamburger = document.getElementById('sidebar-hamburger');
+  const toggle = document.getElementById('sidebar-toggle-btn');
+  const target = narrow ? hamburger || toggle : toggle || hamburger;
+  if (target) {
+    target.click();
+    return true;
+  }
+  const sidebar = document.getElementById('sidebar');
+  if (sidebar) {
+    sidebar.setAttribute('data-drawer-open', 'true');
+    document.getElementById('sidebar-overlay')?.classList.add('active');
+    return true;
+  }
+  return false;
+}
+
 export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
   const [open, setOpen] = useState(false);
 
@@ -117,6 +140,19 @@ export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) 
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={openLuciNavigation}
+          title="Open LuCI navigation"
+          aria-label="Open LuCI navigation"
+          className="w-11 md:w-[54px] mt-1 py-1.5 px-1 rounded-[18px] flex flex-col items-center gap-0.5 text-[#686d76] dark:text-gray-400 border border-dashed border-black/15 dark:border-white/15 hover:bg-black/10 dark:hover:bg-white/10 transition"
+        >
+          {/* three bars, the same glyph the theme uses for its own toggle */}
+          <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+          </svg>
+          <span className="text-[8.5px] md:text-[9.5px] font-bold">Menu</span>
+        </button>
       </nav>
 
       <div className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#686d76] dark:text-gray-400 px-2 py-0.5 rounded-full bg-black/[0.055] dark:bg-white/[0.07]">
