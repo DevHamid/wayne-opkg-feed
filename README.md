@@ -90,45 +90,64 @@ Verify a checkout without a private key:
 python3 make-apk-index.py --apk /path/to/apk.static
 ```
 
-## luci-app-wayne-modem — the Wayne Modem page (source-build + apk lane)
+## `luci-app-wayne-modemmanager` — the one Wayne UI app (modem + radio + dashboard)
 
-The consolidated modem page is a **first-class package**, not loose ROM overlay
-files: `packages/luci-app-wayne-modem/` is compiled in the ImmortalWrt 24.10.4
-`armsr/armv8` SDK by `.github/workflows/build-wayne-modem.yml`, which drops the
-`.ipk` into `aarch64_generic/` (index.yml then regenerates `Packages`/`Packages.gz`)
-and repacks the same payload as a **noarch `.apk`** with `make-wayne-modem-apk.py`,
-asserting it is byte-identical to the signed `.apk` in `apk/25.12/noarch/`.
+`packages/luci-app-wayne-modemmanager/` is the merged app. It ships **one package,
+one menu entry, one ACL file**:
 
-| Lane | Artifact | Version | Feed path |
-| --- | --- | --- | --- |
-| opkg (24.10) | `luci-app-wayne-modem_1.0.0-r1_all.ipk` | `1.0.0-r1` (SDK emits the "-rN" form from PKG_RELEASE:=1) | `aarch64_generic/` |
-| apk (25.12) | `luci-app-wayne-modem-1.0.0-r1.apk` | `1.0.0-r1` (noarch) | `apk/25.12/noarch/packages.adb` |
+| Tab | View | Source |
+| --- | --- | --- |
+| Dashboard (landing) | `wayne/dashboard` | React 18 + Tailwind v4 bundle `wayne-dash/app.js` |
+| Modem & bearer | `wayne/modem` | the former consolidated modem page (moved verbatim) |
+| Radio | `wayne/radio` | `wayne-openwrt` radio page, byte-identical (`7f91c42`) |
 
-Menu route: `admin/modem/wayne-modem`, view `wayne-modem/modem`, ACL object
-`luci-app-wayne-modem` (unchanged names; grants only extended). Sections:
-`#overview` (default), `#connection`, `#cellrf`, `#services`. Full route contract
-and the ROM-side overlay files that become redundant are documented in
-[`docs/evidence/modem-page-route.md`](docs/evidence/modem-page-route.md) — read it
-before wiring the default landing page on the `debug-wayne-openwrt` board.
+Menu route: one sidebar row `admin/modem/wayne` (*Wayne Modem Manager*) that lands
+on `admin/modem/wayne/dashboard`; tabs at `admin/modem/wayne/{dashboard,modem,radio}`.
+ACL object: `luci-app-wayne-modemmanager`. Version `1.2.0-r1`.
 
-Install (opkg lane):
+`packages/luci-app-wayne-modem/`, its built noarch `.apk`, its `upstream.json`
+entry and `build-wayne-modem.yml` are **deleted**: the merge folds them in, and the
+merged package carries an `aarch64` Rust binary (`wayne.telemetry`), so its apk lane
+is an aarch64 build, not a noarch repack. The shape, the capability-by-capability
+parity table, the deliberate path/ACL renames and the ROM-side handoff are in
+[`docs/evidence/t_c18e9585-modem-radio-merge.md`](docs/evidence/t_c18e9585-modem-radio-merge.md).
+
+Radio behaviour is **not** authored here: the view is vendored from the
+`debug-wayne-openwrt` board and pinned in
+`packages/luci-app-wayne-modemmanager/vendor-provenance.json`; it consumes
+`/usr/lib/wayne/wayne-radio-status` + `/usr/lib/wayne/wayne-radio-ctl`, which stay in
+the ROM overlay. Re-vendor (and re-pin) when that board lands a new `radio.js`.
+
+Build (needs Node + Rust; see the package README for pinned versions):
 
 ```sh
+cd packages/luci-app-wayne-modemmanager && ./build-all.sh   # app.js + wayne.telemetry
+```
+
+Offline gates — run all four before committing:
+
+```sh
+python3 check-page-acl.py .        # one package, one menu entry, one ACL, every RPC granted
+python3 tools/check-vendored.py .  # vendored radio view + moved assets match their pins
+node --check packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/dashboard.js
+node --check packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/modem.js
+node --check packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/radio.js
+node tools/page-sim.js             # modem page renders with full, absent and stale payloads
+```
+
+Install (once t_548d7d25 publishes the artifacts):
+
+```sh
+# opkg, 24.10
 echo 'src/gz wayne https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/aarch64_generic/' >> /etc/opkg/customfeeds.conf
-opkg update
-opkg install luci-app-wayne-modem
+opkg update && opkg install luci-app-wayne-modemmanager
+# apk, 25.12
+apk add luci-app-wayne-modemmanager
 ```
 
-The package does **not** ship the `/usr/lib/wayne/*` backends or the
-`/usr/libexec/rpcd/wayne.*` ubus bridges; those stay in the ROM overlay, and the
-page renders a readable "modem not available" state when they are missing.
-
-Offline gates (run in CI on every build):
-
-```sh
-python3 check-page-acl.py .     # every declared RPC/file/uci is ACL-granted
-node --check packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/modem.js
-```
+The package does **not** ship the `/usr/lib/wayne/*` helpers or the ROM's
+`wayne.dashboard` / `wayne.charge` ubus objects; those stay in the ROM overlay, and
+every page renders a readable "unavailable" state when they are missing.
 
 After adding checksum-pinned upstream APKs and updating `upstream.json`,
 regenerate/sign with the existing private key **outside the repository**:
@@ -142,24 +161,23 @@ The shifu operator's key is retained in the profile-private
 or printed. CI verifies the committed APK lane without signing secrets. The
 opkg `make-index.py`/`Packages.gz` lane remains independent and unchanged.
 
-## `luci-app-wayne-modemmanager` (source-built, in progress)
+## Merge status
 
-`packages/luci-app-wayne-modemmanager/` is the merged Modem + Radio app: a
-React 18 + Tailwind v4 UI built by Vite into one `app.js`, plus a Rust rpcd
-plugin (`wayne.telemetry`) cross-compiled to `aarch64-unknown-linux-musl`.
+The fold is done in-tree (t_c18e9585): one package, one sidebar entry
+(`admin/modem/wayne`), one ACL object, three tabs. The feed does **not** publish
+artifacts yet.
 
-It is **not** in the feed yet. First gate — the local build — is green:
-`./build-all.sh` exits 0 from a clean clone and produces
-
-| Output | Check |
+| Gate | State |
 | --- | --- |
-| `files/www/luci-static/resources/wayne-dash/app.js` | 263 kB, contains `mountWayneDashboard` |
-| `files/usr/libexec/rpcd/wayne.telemetry` | `ELF 64-bit LSB executable, ARM aarch64, statically linked, stripped` |
+| local build `./build-all.sh` (clean clone) | green — `app.js` 263 kB + static aarch64 `wayne.telemetry` |
+| `check-page-acl.py` | green — 1 package, 1 menu entry + 3 tabs, 1 ACL object, every RPC granted |
+| `tools/check-vendored.py` | green — radio view pinned to `7f91c42`, moved assets pinned |
+| `tools/page-sim.js` | green — full, absent and stale payloads render |
+| device run | not yet |
 
-Toolchain pinned by `frontend-web/package-lock.json` + `backend-rust/Cargo.lock`;
-versions and the `rust-lld` (no external musl gcc) linker note are in the package
-[README](packages/luci-app-wayne-modemmanager/README.md#4-build). Next gates:
-device-verified sysfs paths, then the SDK/CI packaging workflow.
+Still open before it can ship: device-verified backend paths (t_3e1250d8), real
+data instead of sample series on the React pages (t_063a54ef), the SDK/CI
+packaging workflow (t_548d7d25), then publishing + ROM dependency (t_254deb10).
 
 ## Credits
 

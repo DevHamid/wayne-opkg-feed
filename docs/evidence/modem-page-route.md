@@ -1,5 +1,14 @@
 # Wayne Modem page — stable route and packaging pins
 
+> **Superseded (t_c18e9585, 2026-12-14).** The package described here
+> (`luci-app-wayne-modem`) no longer exists: it is folded into
+> `luci-app-wayne-modemmanager` as the "Modem & bearer" tab. The menu node is now
+> `admin/modem/wayne/modem`, the view `wayne/modem` and the ACL object
+> `luci-app-wayne-modemmanager`. Current contract:
+> [`t_c18e9585-modem-radio-merge.md`](t_c18e9585-modem-radio-merge.md). The rest of
+> this file is kept as the record of the route the `debug-wayne-openwrt` board
+> consumed at the time.
+
 Scope: package `luci-app-wayne-modem` in **DevHamid/wayne-opkg-feed**, both lanes
 (`.ipk` for ImmortalWrt 24.10 opkg, `.apk` for 25.12 apk). This document is the
 contract the `debug-wayne-openwrt` board consumes — especially the landing-page

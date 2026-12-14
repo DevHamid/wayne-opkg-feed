@@ -8,9 +8,16 @@
 
 ## 1. Project layout
 #### Explanation
-- `frontend-web/`: React + Tailwind CSS user interface.
+- `frontend-web/`: React + Tailwind CSS user interface (the Dashboard tab).
 - `backend-rust/`: Rust rpcd plugin and battery-policy daemon.
-- `files/`: files copied into the router image.
+- `files/`: files copied into the router image. It holds the three LuCI views —
+  `view/wayne/dashboard.js` (React host), `view/wayne/modem.js` (Modem & bearer),
+  `view/wayne/radio.js` (Radio) — behind one menu entry and one ACL object
+  (`luci-app-wayne-modemmanager`).
+- `vendor-provenance.json`: origin + sha256 of every file this repo does not
+  author (the radio view is owned by the `debug-wayne-openwrt` board; the modem
+  page and its assets came from the deleted `luci-app-wayne-modem` package).
+  `tools/check-vendored.py` fails when a pin no longer matches.
 - `AGENTS.md`: prompt and open tasks for your coding agent.
 
 ## 2. Required packages
@@ -98,13 +105,16 @@ apk add --allow-untrusted ./luci-app-wayne-modemmanager-*.apk
 /etc/init.d/rpcd restart
 ```
 
-Then open LuCI and go to Status -> Wayne Expressive.
+Then open LuCI and go to **Modem → Wayne Modem Manager** (one row, three tabs:
+Dashboard, Modem & bearer, Radio).
 
 ## 7. Safety and current limits
 #### Explanation
 - Verify the charging and LED paths before using those controls.
 - The charge limit is off by default. Low-battery shutdown is **on** by default at 3%.
 - Many Usage, Wi-Fi, Storage, System and Thermal values are still mock data.
+- The **Modem & bearer** and **Radio** tabs are the existing, working pages moved
+  into this package; the Dashboard tab is the one that still mixes sample data.
 - The Rust backend and the UI build are compile-tested (`./build-all.sh` exits 0,
   `aarch64` static binary + `app.js` land in `files/`), but nothing has been run on
   the device yet.

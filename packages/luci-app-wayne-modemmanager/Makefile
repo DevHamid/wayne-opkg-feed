@@ -1,8 +1,13 @@
-# #### Explanation: packages the files made by build-all.sh into .ipk (24.10) or .apk (25.12+).
+# #### Explanation: packs the files made by build-all.sh into .ipk (24.10) or .apk (25.12+).
+#
+# One package provides the whole Wayne Modem Manager UI: the React dashboard, the
+# consolidated Modem & bearer page and the armed-gated Radio page, behind ONE menu
+# entry and ONE rpcd ACL object. The superseded packages/luci-app-wayne-modem tree
+# was folded in here and deleted; see docs/evidence/t_c18e9585-modem-radio-merge.md.
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wayne-modemmanager
-PKG_VERSION:=1.1.0
+PKG_VERSION:=1.2.0
 PKG_RELEASE:=1
 PKG_MAINTAINER:=devhamid
 PKG_LICENSE:=MIT
@@ -21,9 +26,19 @@ define Package/$(PKG_NAME)/conffiles
 /etc/config/wayne_dash
 endef
 
+# The three views are hand-written LuCI modules (the React bundle and the radio
+# view are vendored, see vendor-provenance.json); fail the build early if any of
+# them is missing rather than shipping a package with a dead menu tab.
 define Build/Compile
 	test -f ./files/usr/libexec/rpcd/wayne.telemetry
 	test -f ./files/www/luci-static/resources/wayne-dash/app.js
+	test -f ./files/www/luci-static/resources/view/wayne/dashboard.js
+	test -f ./files/www/luci-static/resources/view/wayne/modem.js
+	test -f ./files/www/luci-static/resources/view/wayne/modem.css
+	test -f ./files/www/luci-static/resources/view/wayne/modem-house.svg
+	test -f ./files/www/luci-static/resources/view/wayne/radio.js
+	test -f ./files/usr/share/luci/menu.d/luci-app-wayne-modemmanager.json
+	test -f ./files/usr/share/rpcd/acl.d/luci-app-wayne-modemmanager.json
 endef
 
 define Package/$(PKG_NAME)/install

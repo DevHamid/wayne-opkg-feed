@@ -1,9 +1,12 @@
 /* Offline harness: load the shipped page with a stubbed LuCI runtime.
  * Verifies render/update/refresh with a FULL payload (all fields written),
- * an ABSENT modem, and a radio cache miss. */
+ * an ABSENT modem, and a radio cache miss. Repo-relative so the same command
+ * works locally and in CI (`node feed/tools/page-sim.js`). */
 const fs = require('fs');
+const path = require('path');
 const src = fs.readFileSync(
-  '/opt/data/wayne-opkg-feed/packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/modem.js',
+  path.join(path.resolve(__dirname, '..'),
+    'packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/modem.js'),
   'utf8');
 
 function E(tag, attrs, children) {

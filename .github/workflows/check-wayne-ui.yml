@@ -1,0 +1,54 @@
+name: Check the Wayne UI package (offline gates)
+
+# Fast, toolchain-free gates for the merged luci-app-wayne-modemmanager package.
+# They need only python3 + node, so they run on every push that touches the app,
+# independent of the slower SDK/Node/Rust packaging lane (t_548d7d25).
+#
+#   * check-page-acl.py    — one package, one menu entry, one ACL; every RPC the
+#                            pages call is granted in the right section
+#   * check-vendored.py    — the vendored radio view and the moved modem assets
+#                            still match their pinned sha256
+#   * node --check         — the three shipped views parse
+#   * page-sim*.js         — the modem and radio pages render against a stubbed
+#                            LuCI runtime (full / absent / stale payloads)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packages/luci-app-wayne-modemmanager/**'
+      - 'check-page-acl.py'
+      - 'tools/**'
+      - '.github/workflows/check-wayne-ui.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Gate — one package, one menu entry, one ACL, every RPC granted
+        run: python3 check-page-acl.py .
+
+      - name: Gate — vendored radio view and moved assets match their pins
+        run: python3 tools/check-vendored.py .
+
+      - name: Gate — the three shipped views parse
+        run: |
+          for view in dashboard modem radio; do
+            node --check "packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/${view}.js"
+          done
+
+      - name: Gate — modem page renders with full, absent and stale payloads
+        run: node tools/page-sim.js
+
+      - name: Gate — radio page renders and keeps its arm/gating rules
+        run: node tools/page-sim-radio.js

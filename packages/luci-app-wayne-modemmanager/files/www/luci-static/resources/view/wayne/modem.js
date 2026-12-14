@@ -1,5 +1,11 @@
 /*
- * Wayne Modem — consolidated LuCI page (luci-app-wayne-modem).
+ * Wayne Modem — consolidated LuCI page, now shipped inside the merged
+ * luci-app-wayne-modemmanager package as the "Modem & bearer" tab.
+ *
+ * Moved here from packages/luci-app-wayne-modem/.../view/wayne-modem/modem.js
+ * with only three path changes (stylesheet, illustration, radio tab links);
+ * behaviour is unchanged. Parity is recorded in
+ * docs/evidence/t_c18e9585-modem-radio-merge.md.
  *
  * ONE page replaces the previously split views:
  *   overview   — former wayne-modem/status.js  (dashboard, charts, quick actions)
@@ -450,7 +456,7 @@ return view.extend({
 			return tab;
 		}, this));
 		var outerNav = E('nav', { 'class': 'ns-nav', 'aria-label': _('Modem navigation') }, [
-			E('a', { href: L.url('admin', 'modem', 'wayne-radio') }, _('Wayne Radio')),
+			E('a', { href: L.url('admin', 'modem', 'wayne', 'radio') }, _('Wayne Radio')),
 			E('a', { href: L.url('admin', 'modem', 'luci-app-sms-manager') }, _('SMS Manager')),
 			E('a', { href: L.url('admin', 'network', 'wireless') }, _('Wi-Fi'))
 		]);
@@ -469,7 +475,7 @@ return view.extend({
 					var bounds = this.getBoundingClientRect();
 
 					this.style.transform = 'perspective(800px) rotateX(' + (3 - 6 * (event.clientY - bounds.top) / (bounds.height || 1)) + 'deg) rotateY(' + (6 * (event.clientX - bounds.left) / (bounds.width || 1) - 3) + 'deg)';
-				}, pointerleave: function() { this.style.transform = ''; } }, [E('img', { src: L.resource('view/wayne-modem/modem-house.svg'), width: 560, height: 500, fetchpriority: 'high', alt: _('Isometric home gateway illustration; not measured network topology') }), E('span', { 'class': 'ns-rf-flow', 'aria-hidden': 'true' }), E('span', { 'class': 'ns-rf-ripple', 'aria-hidden': 'true' })]), this.linkState, E('figcaption', {}, _('Illustrative gateway · live readings in surrounding cards'))]),
+				}, pointerleave: function() { this.style.transform = ''; } }, [E('img', { src: L.resource('view/wayne/modem-house.svg'), width: 560, height: 500, fetchpriority: 'high', alt: _('Isometric home gateway illustration; not measured network topology') }), E('span', { 'class': 'ns-rf-flow', 'aria-hidden': 'true' }), E('span', { 'class': 'ns-rf-ripple', 'aria-hidden': 'true' })]), this.linkState, E('figcaption', {}, _('Illustrative gateway · live readings in surrounding cards'))]),
 				E('div', { 'class': 'ns-right' }, [
 					card(_('LTE radio conditions'), [this.field('operator', _('Network operator'), true), this.field('rsrp', _('RSRP'), true), E('div', { 'class': 'ns-radio-grid' }, [this.field('snr', _('SNR')), this.field('rsrq', _('RSRQ')), this.field('rssi', _('RSSI')), this.field('band', _('Serving band')), this.field('pci', _('PCI')), this.field('earfcn', _('EARFCN')), this.field('cell', _('Global cell ID')), this.field('sim', _('Data SIM'))]), this.source, this.ca]),
 					card(_('Quick actions'), [E('div', { 'class': 'ns-actions' }, [this.button('data', _('Mobile data')), this.button('wifi', _('Wi-Fi')), this.button('airplane', _('Airplane mode')), this.button('bluetooth', _('Bluetooth')), this.button('flashlight', _('Back flashlight')), this.button('flashlight_front', _('Front flashlight'))]), this.notice])
@@ -497,14 +503,14 @@ return view.extend({
 		]);
 
 		this.root = E('div', { 'class': 'modem-dashboard', id: 'wayne-modem-page', 'data-motion': 'running' }, [
-			E('link', { rel: 'stylesheet', href: L.resource('view/wayne-modem/dashboard.css') }),
+			E('link', { rel: 'stylesheet', href: L.resource('view/wayne/modem.css') }),
 			E('header', { 'class': 'ns-header' }, [E('div', { 'class': 'ns-brand' }, [E('span', { 'class': 'ns-brand-mark', 'aria-hidden': 'true' }, '∿'), E('strong', {}, 'Modem'), E('span', { 'class': 'ns-brand-tag' }, 'wayne')]), outerNav, this.motionButton, E('button', { type: 'button', 'class': 'ns-button', click: function() { return self.refresh(); } }, _('Refresh'))]),
 			nav,
 			this.sectionBodies.overview,
 			this.sectionBodies.connection,
 			this.sectionBodies.cellrf,
 			this.sectionBodies.services,
-			E('aside', { 'class': 'ns-rf-boundary' }, [E('strong', {}, _('RF policy is separate')), E('p', {}, _('Band, mode and SIM writes belong to Wayne Radio and require its armed gate. Refresh and mobile data actions here do not change RF policy.')), E('a', { 'class': 'ns-button', href: L.url('admin', 'modem', 'wayne-radio') }, _('Open Wayne Radio'))]), this.metricNotice,
+			E('aside', { 'class': 'ns-rf-boundary' }, [E('strong', {}, _('RF policy is separate')), E('p', {}, _('Band, mode and SIM writes belong to Wayne Radio and require its armed gate. Refresh and mobile data actions here do not change RF policy.')), E('a', { 'class': 'ns-button', href: L.url('admin', 'modem', 'wayne', 'radio') }, _('Open Wayne Radio'))]), this.metricNotice,
 			E('footer', { 'class': 'ns-footer' }, [E('span', {}, _('Modem × ImmortalWrt · Wayne Modem')), this.freshness])
 		]);
 		this.updateButtons();

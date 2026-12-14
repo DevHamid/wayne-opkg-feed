@@ -1,0 +1,44 @@
+{
+  "schema": "wayne-opkg-feed/vendored-files/v1",
+  "note": "Files in this package that are not authored here. check-vendored.py fails when a pinned sha256 no longer matches, so a silent edit to a view owned by another board (or to a copied asset) cannot ship unnoticed.",
+  "files": [
+    {
+      "path": "files/www/luci-static/resources/view/wayne/radio.js",
+      "sha256": "30c9a26fd5b0c919b4ae23eb93fc979d9e7d9fc65d95004d9874245ae02657e4",
+      "rule": "byte-identical",
+      "source": "wayne-openwrt",
+      "source_path": "overlay-openwrt/www/luci-static/resources/view/wayne-modem/radio.js",
+      "source_ref": "7f91c42",
+      "owner": "debug-wayne-openwrt board",
+      "why": "Radio behaviour (armed gate, band/mode/SIM locks, boot re-apply) is fixed on the parallel board. This package only ships their file so the merge has one UI; it must not be edited here. Re-vendor (and update this sha256) when that board lands a new radio.js."
+    },
+    {
+      "path": "files/www/luci-static/resources/view/wayne/modem.js",
+      "sha256": "c80c99a4c2897b260d0f52cfcbef59e7f1cdc58f5f5b8957e36eae1490abaacd",
+      "rule": "derived",
+      "source": "wayne-opkg-feed",
+      "source_path": "packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/modem.js",
+      "source_ref": "8f1884b",
+      "source_sha256": "c4c07cfb17c7df0631bf805f6bf38acb2862126b47f0ac2789340b772432e7cc",
+      "why": "The consolidated modem page, moved into the merged package. Only three path changes were made (stylesheet view/wayne/modem.css, illustration view/wayne/modem-house.svg, and the radio tab links admin/modem/wayne/radio); no behaviour changed."
+    },
+    {
+      "path": "files/www/luci-static/resources/view/wayne/modem.css",
+      "sha256": "281b0e90625ed2e0d72951b5c86a4dda4b08d14427d3073a3c971f7d5c95de40",
+      "rule": "byte-identical",
+      "source": "wayne-opkg-feed",
+      "source_path": "packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/dashboard.css",
+      "source_ref": "8f1884b",
+      "why": "Stylesheet of the consolidated modem page, renamed to match its new view path."
+    },
+    {
+      "path": "files/www/luci-static/resources/view/wayne/modem-house.svg",
+      "sha256": "aeb9e709367f042119c365f2b4bff9d8d96a4567c2e34c23dd028945bc645cef",
+      "rule": "byte-identical",
+      "source": "wayne-opkg-feed",
+      "source_path": "packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/modem-house.svg",
+      "source_ref": "8f1884b",
+      "why": "Illustration used by the consolidated modem page."
+    }
+  ]
+}

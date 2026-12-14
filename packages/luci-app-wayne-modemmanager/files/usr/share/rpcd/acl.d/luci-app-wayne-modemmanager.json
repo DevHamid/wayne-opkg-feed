@@ -1,0 +1,35 @@
+{
+  "luci-app-wayne-modemmanager": {
+    "description": "Wayne Modem Manager: expressive dashboard, ModemManager bearer detail, read-only cell/RF status, armed-gated radio controls, charge policy, quick actions and APN",
+    "read": {
+      "ubus": {
+        "file": [ "read" ],
+        "service": [ "list" ],
+        "system": [ "board", "info" ],
+        "iwinfo": [ "info", "scan", "assoclist" ],
+        "wayne.telemetry": [ "get_all", "get_usage", "get_bands", "get_power_policy" ],
+        "wayne.dashboard": [ "status", "metrics" ],
+        "wayne.charge": [ "status" ]
+      },
+      "file": {
+        "/usr/lib/wayne/wayne-modem-status.sh": [ "exec" ],
+        "/usr/lib/wayne/wayne-radio-status": [ "exec" ]
+      },
+      "uci": [ "wayne_dash", "wayne-modem", "wayne-radio", "adguardhome", "network", "wireless", "system" ]
+    },
+    "write": {
+      "ubus": {
+        "file": [ "exec" ],
+        "wayne.telemetry": [ "set_flash", "switch_sim", "set_power_policy", "set_allowed_bands", "set_airplane" ],
+        "wayne.dashboard": [ "control" ],
+        "wayne.charge": [ "control" ]
+      },
+      "file": {
+        "/usr/lib/wayne/wayne-modem-ctl.sh": [ "exec" ],
+        "/usr/lib/wayne/wayne-radio-ctl": [ "exec" ],
+        "/usr/lib/wayne/wayne-adguardhome": [ "exec" ]
+      },
+      "uci": [ "wayne_dash", "wayne-modem" ]
+    }
+  }
+}
