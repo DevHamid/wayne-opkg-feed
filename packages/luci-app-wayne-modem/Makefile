@@ -56,22 +56,26 @@ define Package/luci-app-wayne-modem/conffiles
 /usr/share/rpcd/acl.d/luci-app-wayne-modem.json
 endef
 
+# Nothing to compile: the package is arch-independent data. An empty
+# Build/Compile also keeps the SDK from trying to run make in a build dir that
+# this SDK never populates for a source-less package.
 define Build/Compile
 endef
 
-# OpenWrt stages ./files into $(PKG_BUILD_DIR) via the default prepare step,
-# so the install recipe reads the payload from there.
+# The package install recipe runs in the package directory (CI proves it: the
+# recipe's cwd is <pkg dir>), so ./files resolves here. Do NOT use
+# $(PKG_BUILD_DIR)/files — this SDK does not stage files/ into the build dir.
 define Package/luci-app-wayne-modem/install
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/usr/share/rpcd/acl.d/luci-app-wayne-modem.json \
+	$(INSTALL_DATA) ./files/usr/share/rpcd/acl.d/luci-app-wayne-modem.json \
 		$(1)/usr/share/rpcd/acl.d/
 
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/usr/share/luci/menu.d/luci-app-wayne-modem.json \
+	$(INSTALL_DATA) ./files/usr/share/luci/menu.d/luci-app-wayne-modem.json \
 		$(1)/usr/share/luci/menu.d/
 
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/wayne-modem
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/www/luci-static/resources/view/wayne-modem/* \
+	$(INSTALL_DATA) ./files/www/luci-static/resources/view/wayne-modem/* \
 		$(1)/www/luci-static/resources/view/wayne-modem/
 endef
 
