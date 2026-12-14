@@ -31,7 +31,10 @@ env:
   SDK_FILE: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
   PKG_DIR: aarch64_generic
   PKG: luci-app-wayne-modem
-  PKG_VERSION: 1.0.0-r1
+  # The SDK emits Version 1.0.0-1 (PKG_RELEASE:=1); apk requires the "-rN"
+  # release form, so the noarch APK is 1.0.0-r1. Both are pinned deliberately.
+  IPK_VERSION: 1.0.0-1
+  APK_VERSION: 1.0.0-r1
   APK_FILE: luci-app-wayne-modem-1.0.0-r1.apk
 
 jobs:
@@ -97,10 +100,11 @@ jobs:
 
       - name: Copy .ipk into feed prebuilt lane
         run: |
-          mkdir -p feed/${PKG_DIR}
+          cd "${SDK_DIR}"
+          mkdir -p ../feed/${PKG_DIR}
           found=0
           while IFS= read -r f; do
-            cp "$f" feed/${PKG_DIR}/
+            cp "$f" ../feed/${PKG_DIR}/
             found=1
             echo "copied $(basename "$f")"
           done < <(find bin/packages -path "*${PKG_DIR}*" -name '*.ipk')
@@ -110,8 +114,10 @@ jobs:
 
       - name: Set the runtime Depends on the .ipk
         run: |
-          python3 feed/set-ipk-depends.py \
-            feed/${PKG_DIR}/${PKG}_${PKG_VERSION}_all.ipk
+          set -eu
+          IPK=$(ls feed/${PKG_DIR}/${PKG}_*_all.ipk | head -1)
+          test -n "$IPK" || { echo "::error::no ipk in feed lane"; exit 1; }
+          python3 feed/set-ipk-depends.py "$IPK"
 
       - name: Verify .ipk control record
         run: |
@@ -131,7 +137,7 @@ jobs:
           fields = dict(line.split(': ', 1) for line in ctrl.splitlines() if ': ' in line)
           print(ipk, fields)
           assert fields['Package'] == os.environ['PKG'], fields
-          assert fields['Version'] == os.environ['PKG_VERSION'], fields.get('Version')
+          assert fields['Version'] == os.environ['IPK_VERSION'], fields.get('Version')
           assert fields.get('Architecture', 'all') == 'all', fields.get('Architecture')
           assert 'luci-base' in fields.get('Depends', ''), fields.get('Depends')
           with tarfile.open(ipk, 'r:*') as outer:
@@ -179,7 +185,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No new/changed .ipk for ${PKG}."
           else
-            git commit -m "ci(sdk): build ${PKG} ${PKG_VERSION} from source"
+            git commit -m "ci(sdk): build ${PKG} ${IPK_VERSION} from source"
             git push
           fi
 
@@ -215,7 +221,7 @@ jobs:
             --ipk "$IPK" \
             --apk "lane/${APK_FILE}" \
             --apk-tools "$RUNNER_TEMP/sbin/apk.static" \
-            --version "${PKG_VERSION}"
+            --version "${APK_VERSION}"
 
       - name: Assert the published APK is exactly this source
         run: |
@@ -242,7 +248,7 @@ jobs:
           info = json.load(open('info.json'))['info']
           print(json.dumps(info, indent=2))
           assert info['name'] == os.environ['PKG'], info
-          assert info['version'] == os.environ['PKG_VERSION'], info
+          assert info['version'] == os.environ['APK_VERSION'], info
           assert info['arch'] == 'noarch', info
           assert set(info['depends']) == {'libc', 'luci-base'}, info['depends']
           assert info['installed-size'] > 0

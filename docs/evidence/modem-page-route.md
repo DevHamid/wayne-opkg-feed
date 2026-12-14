@@ -84,7 +84,7 @@ this package — they stay in the ROM overlay. The page degrades to a readable
 
 | Lane | Artifact | Version | Feed path |
 | --- | --- | --- | --- |
-| opkg (24.10) | `luci-app-wayne-modem_1.0.0-r1_all.ipk` | `1.0.0-r1` | `aarch64_generic/` (indexed as `aarch64_generic/Packages.gz`) |
+| opkg (24.10) | `luci-app-wayne-modem_1.0.0-1_all.ipk` | `1.0.0-1` (SDK) | `aarch64_generic/` (indexed as `aarch64_generic/Packages.gz`) |
 | apk (25.12) | `luci-app-wayne-modem-1.0.0-r1.apk` | `1.0.0-r1` (noarch) | `apk/25.12/noarch/packages.adb` |
 
 Pin the 25.12 lane by **commit**, exactly as the theme feed is pinned in
@@ -96,6 +96,10 @@ THEME_FEED = ('https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/' +
               THEME_FEED_COMMIT + '/apk/25.12/noarch/packages.adb')
 # then request it by exact version:
 REQUESTED += ['luci-app-wayne-modem=1.0.0-r1']
+```
+
+(the 24.10 opkg lane resolves `luci-app-wayne-modem` at `1.0.0-1` from the same feed's `aarch64_generic/Packages.gz`)
+```
 ```
 
 Because the theme feed and this package share one index file, the pin moves as a

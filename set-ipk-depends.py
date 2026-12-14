@@ -13,7 +13,9 @@ dependency, so its Makefile intentionally declares none. The runtime requirement
 published control record honest while the build stays independent of the broken
 chain. Same control record the SDK would have produced.
 
-Usage: python3 set-ipk-depends.py <ipk> [depends] [--in-place]
+Usage: python3 set-ipk-depends.py <ipk> [depends] [--check]
+
+Writes in place by default; --check is the dry run.
 """
 import argparse
 import io
@@ -82,7 +84,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('ipk', type=Path)
     ap.add_argument('depends', nargs='?', default='libc, luci-base')
-    ap.add_argument('--in-place', action='store_true')
+    ap.add_argument('--check', action='store_true',
+                    help='dry run: print the control record that would be written')
     args = ap.parse_args()
 
     data = rewrite_control(args.ipk, args.depends)
@@ -101,10 +104,13 @@ def main() -> int:
           f"Package={fields['Package']!r} Version={fields['Version']!r} "
           f"Arch={fields.get('Architecture', 'all')!r} size={len(data)}B")
 
-    if args.in_place:
-        tmp = args.ipk.with_suffix('.ipk.tmp')
-        tmp.write_bytes(data)
-        shutil.move(tmp, args.ipk)
+    if args.check:
+        print(f'{args.ipk.name}: would write Depends={args.depends!r} (size {len(data)}B)')
+        return 0
+    tmp = args.ipk.with_suffix('.ipk.tmp')
+    tmp.write_bytes(data)
+    shutil.move(tmp, args.ipk)
+    print(f'{args.ipk.name}: written in place, Depends={args.depends!r}')
     return 0
 
 

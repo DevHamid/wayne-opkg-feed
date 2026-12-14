@@ -16,10 +16,11 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wayne-modem
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=r1
-# PKG_RELEASE uses the apk lane's "-rN" form so the .ipk Version (1.0.0-r1) and
-# the noarch .apk version (1.0.0-r1) are byte-identical, and the ipk filename
-# is luci-app-wayne-modem_1.0.0-r1_all.ipk.
+PKG_RELEASE:=1
+# Numeric PKG_RELEASE => the SDK emits Version 1.0.0-1 and
+# luci-app-wayne-modem_1.0.0-1_all.ipk. The noarch APK lane uses apk's "-rN"
+# release form (1.0.0-r1); apk-tools rejects "-1". Both versions are pinned in
+# .github/workflows/build-wayne-modem.yml and docs/evidence/modem-page-route.md.
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=wayne
 
