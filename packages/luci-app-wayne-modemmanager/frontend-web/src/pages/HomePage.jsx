@@ -5,7 +5,7 @@ import HeroArc from '../components/HeroArc';
 import { getTierColor, getTierLabel } from '../components/DuoStatusIcon';
 import { DASH, fmt, fmtBytes, fmtDuration, fmtTemp, fmtEta, pctOf } from '../lib/format';
 
-export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, flash, onSim, busy }) {
+export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, flash, onSim, onPower, busy }) {
   const { bat, signal, cell, wifi, usage, mem } = v;
   const airplane = v.airplane.requested === true;
   const month = usage?.month || null;
@@ -53,6 +53,20 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
       accent: 'bg-brandGreen/15 text-brandGreen', iconBg: 'bg-brandGreen text-white',
       icon: 'M5 2h14v20H5zM9 12h6M9 16h6',
       onClick: onSim,
+    },
+    {
+      id: 'reboot', label: 'Reboot', active: false,
+      status: 'Restarts the phone',
+      accent: 'bg-brandBlue/15 text-brandBlue', iconBg: 'bg-brandBlue text-white',
+      icon: 'M12 3a9 9 0 1 0 9 9',
+      onClick: () => onPower('reboot'),
+    },
+    {
+      id: 'poweroff', label: 'Power off', active: false,
+      status: 'Shuts the phone down',
+      accent: 'bg-brandPink/15 text-brandPink', iconBg: 'bg-brandPink text-white',
+      icon: 'M12 2v9',
+      onClick: () => onPower('poweroff'),
     },
   ];
 

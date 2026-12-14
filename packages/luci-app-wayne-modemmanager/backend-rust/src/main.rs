@@ -55,6 +55,8 @@ const RFKILL: &str = "/sys/class/rfkill";
 const SIM_SESSION_TYPE: &str = "primary-gw-provisioning";
 const SIM_CONFIRM: &str = "confirm-sim-switch";
 const AIRPLANE_CONFIRM: &str = "confirm-airplane";
+const POWER_CONFIRM: &str = "confirm-power";
+const NETMODE_CONFIRM: &str = "confirm-network-mode";
 
 // #### Explanation: small helpers for sysfs files and external commands.
 fn read(p: &str) -> Option<String> {
@@ -732,7 +734,6 @@ fn get_all() -> Value {
     let airplane_verified = if airplane_requested {
         Some(
             !matches!(modem_state.as_deref(), Some("enabled") | Some("registered") | Some("connected") | Some("searching"))
-                && !wifi_enabled
                 && (!bt_supported || bt_enabled == Some(false)),
         )
     } else {
@@ -786,6 +787,7 @@ fn get_all() -> Value {
             "sim_slot": sim_slot,
             "sim_switch": sim_switch,
             "sim_cache_age_s": sim_age,
+            "network_mode": if modem.is_some() { current_modes() } else { None },
         }
     })
 }
@@ -1061,7 +1063,30 @@ fn get_usage(i: &Value) -> Value {
 // session to the other slot. Guards, order and readback mirror the audited
 // dashboard: a second present USIM is required, the bearer is dropped first, and
 // success is only claimed after the provisioning mapping reads back.
+fn modem_enable() -> bool {
+    run("mmcli", &["-m", "any", "--enable"]).is_some()
+}
+
+// #### Explanation: ModemManager leaves the modem 'disabled' after a UIM
+// provisioning change, and also after a refused one. That is what produced the
+// reported "no network at all": the switch left the modem down, airplane mode
+// then saved modem:false, and turning airplane off restored nothing. Always
+// re-enable, then report the switch result honestly.
 fn switch_sim(i: &Value) -> Value {
+    let out = switch_sim_inner(i);
+    let back = modem_enable();
+    if !back {
+        return json!({
+            "ok": false,
+            "error": "modem_reenable_failed",
+            "detail": "The SIM mapping was attempted but the modem did not come back. Toggle the modem or reboot.",
+            "switch": out
+        });
+    }
+    out
+}
+
+fn switch_sim_inner(i: &Value) -> Value {
     if i["confirmation"].as_str() != Some(SIM_CONFIRM) {
         return fail("confirmation_required");
     }
@@ -1180,7 +1205,10 @@ fn set_airplane(i: &Value) -> Value {
             }
         }
         let saved = json!({
-            "modem": !matches!(state.as_str(), "disabled" | "disabling"),
+            // Always restore the modem: ModemManager leaves it 'disabled' after
+            // a failed SIM switch, and saving false here stranded the device
+            // with no network at all once airplane mode was turned back off.
+            "modem": true,
             "data": state == "connected",
             "radios": saved_radios,
             "bluetooth": if bt_supported { json!(bt_enabled) } else { Value::Null }
@@ -1192,11 +1220,9 @@ fn set_airplane(i: &Value) -> Value {
         if run("mmcli", &["-m", "any", "--disable"]).is_none() {
             errors.push("modem_disable_failed".into());
         }
-        for (name, _, _) in &list {
-            if !wireless_set(name, false) {
-                errors.push(format!("wifi_down_failed:{name}"));
-            }
-        }
+        // Wi-Fi deliberately stays up in airplane mode: this is a pocket router,
+        // and taking the AP down only locks the owner out of their own device.
+        // Only the modem and Bluetooth go off.
         if bt_supported && bt_enabled == Some(true) && !bluetooth_set(false) {
             errors.push("bluetooth_disable_failed".into());
         }
@@ -1238,6 +1264,57 @@ fn set_airplane(i: &Value) -> Value {
             "detail": "Previous radio states requested. Wi-Fi and LTE registration may take a moment." })
 }
 
+// #### Explanation: network-mode lock. MM 1.22 only offers
+// '--set-allowed-modes' + '--set-preferred-mode'; the result is read back from
+// the same `mmcli -m any` block the status uses, never assumed.
+fn current_modes() -> Option<String> {
+    let text = run("mmcli", &["-m", "any"])?;
+    text.lines()
+        .find(|l| l.contains("current: allowed:"))
+        .and_then(|l| l.split("current:").nth(1))
+        .map(|s| s.trim().to_string())
+}
+
+fn set_network_mode(i: &Value) -> Value {
+    if i["confirmation"].as_str() != Some(NETMODE_CONFIRM) {
+        return fail("confirmation_required");
+    }
+    let preset = i["preset"].as_str().unwrap_or("");
+    let (allowed, preferred) = match preset {
+        "lte_only" => ("4g", "4g"),
+        "lte_3g" => ("3g,4g", "4g"),
+        "auto" => ("2g,3g,4g", "4g"),
+        "3g_2g" => ("2g,3g", "3g"),
+        "gsm_only" => ("2g", "2g"),
+        _ => return fail("invalid_preset"),
+    };
+    let a = format!("--set-allowed-modes={allowed}");
+    let p = format!("--set-preferred-mode={preferred}");
+    if run("mmcli", &["-m", "any", a.as_str(), p.as_str()]).is_none() {
+        return fail("mode_not_applied");
+    }
+    json!({ "ok": true, "mode": current_modes(),
+            "detail": format!("Allowed modes {allowed}, preferred {preferred}. The modem re-registers.") })
+}
+
+// #### Explanation: reboot / power off from Quick Actions. The command runs
+// detached so the reply reaches the browser before the device goes down.
+fn power_action(i: &Value) -> Value {
+    if i["confirmation"].as_str() != Some(POWER_CONFIRM) {
+        return fail("confirmation_required");
+    }
+    let cmd = match i["action"].as_str() {
+        Some("reboot") => "sleep 3; sync; /sbin/reboot",
+        Some("poweroff") => "sleep 3; sync; /sbin/poweroff",
+        _ => return fail("invalid_action"),
+    };
+    match std::process::Command::new("/bin/sh").arg("-c").arg(cmd).spawn() {
+        Ok(_) => json!({ "ok": true, "pending": true,
+                         "detail": "The device is going down; this page will lose its connection." }),
+        Err(_) => fail("spawn_failed"),
+    }
+}
+
 fn main() {
     let a: Vec<String> = env::args().skip(1).collect();
     match a.first().map(String::as_str) {
@@ -1255,7 +1332,9 @@ fn main() {
                 "set_airplane": { "state": true, "confirmation": "s" },
                 "set_power_policy": { "charge_limit_enabled": true, "stop_charging_pct": 1,
                                       "low_battery_shutdown_enabled": true, "shutdown_pct": 1 },
-                "set_allowed_bands": { "bands": [] }
+                "set_allowed_bands": { "bands": [] },
+                "set_network_mode": { "preset": "s", "confirmation": "s" },
+                "power_action": { "action": "s", "confirmation": "s" }
             })
         ),
         Some("call") => {
@@ -1272,6 +1351,8 @@ fn main() {
                 Some("set_flash") => set_flash(&i),
                 Some("switch_sim") => switch_sim(&i),
                 Some("set_airplane") => set_airplane(&i),
+                Some("set_network_mode") => set_network_mode(&i),
+                Some("power_action") => power_action(&i),
                 _ => fail("unknown_method"),
             };
             println!("{out}");

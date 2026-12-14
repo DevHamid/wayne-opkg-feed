@@ -182,9 +182,19 @@ export default function App() {
     return r;
   }, `${target === 'front' ? 'Front' : 'Back'} torch toggled.`);
 
-  const onSim = () => runAction(
-    () => callWayneRpc('switch_sim', { sim: view.cell.simSlot === 1 ? 2 : 1, confirmation: 'confirm-sim-switch' }),
-    'SIM provisioning session moved; the radio re-registers.',
+  // #### Explanation: the target slot is explicit and taken from the live
+  // snapshot. The old toggle re-sent the same slot whenever the snapshot was
+  // stale, and the backend answered 'already_on_slot' — which looked like a
+  // stalled switch. A specific slot can also be picked on the Cellular page.
+  const nextSimSlot = view.cell.simSlot === 1 ? 2 : 1;
+  const switchSim = (slot) => runAction(
+    () => callWayneRpc('switch_sim', { sim: slot, confirmation: 'confirm-sim-switch' }),
+    `SIM ${slot} requested; the modem re-registers on that slot.`,
+  );
+  const onSim = () => switchSim(nextSimSlot);
+  const powerAction = (action) => runAction(
+    () => callWayneRpc('power_action', { action, confirmation: 'confirm-power' }),
+    action === 'reboot' ? 'Rebooting now; this page will disconnect.' : 'Powering off now; this page will disconnect.',
   );
 
   const onScan = async () => {
@@ -244,14 +254,16 @@ export default function App() {
             <p role="status" className={`px-1 text-xs font-bold ${notice.kind === 'ok' ? 'text-brandGreen' : 'text-brandPink'}`}>{notice.text}</p>
           )}
 
-          {page === 'home' && <HomePage v={view} dark={dark} onNavigate={setPage} onAirplane={onAirplane} onFlash={onFlash} flash={flash} onSim={onSim} busy={busy} />}
+          <div key={page} className="page-fade">
+          {page === 'home' && <HomePage v={view} dark={dark} onNavigate={setPage} onAirplane={onAirplane} onFlash={onFlash} flash={flash} onSim={onSim} onPower={powerAction} busy={busy} />}
           {page === 'usage' && <UsagePage v={view} onPeriod={(p) => callWayneRpc('get_usage', { period: p })} />}
-          {page === 'cellular' && <CellularPage v={view} onSim={onSim} busy={busy} />}
+          {page === 'cellular' && <CellularPage v={view} onSim={onSim} onSimSlot={switchSim} busy={busy} />}
           {page === 'wifi' && <WifiPage v={view} onScan={onScan} />}
           {page === 'battery' && <BatteryPage v={view} />}
           {page === 'storage' && <StoragePage v={view} />}
           {page === 'system' && <SystemPage v={view} />}
           {page === 'thermal' && <ThermalPage v={view} />}
+          </div>
         </main>
       </div>
 

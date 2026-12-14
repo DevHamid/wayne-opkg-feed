@@ -20,27 +20,5 @@
 		"depends": {
 			"acl": [ "luci-app-wayne-modemmanager" ]
 		}
-	},
-	"admin/modem/wayne/modem": {
-		"title": "Modem & bearer",
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "wayne/modem"
-		},
-		"depends": {
-			"acl": [ "luci-app-wayne-modemmanager" ]
-		}
-	},
-	"admin/modem/wayne/radio": {
-		"title": "Radio",
-		"order": 30,
-		"action": {
-			"type": "view",
-			"path": "wayne/radio"
-		},
-		"depends": {
-			"acl": [ "luci-app-wayne-modemmanager" ]
-		}
 	}
 }

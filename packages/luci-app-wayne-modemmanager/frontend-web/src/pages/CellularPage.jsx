@@ -7,13 +7,35 @@ import { getTierLabel } from '../components/DuoStatusIcon';
 import { callWayneRpc, isLive } from '../api/ubus';
 import { DASH, fmt, fmtDuration, fmtMbps } from '../lib/format';
 
-export default function CellularPage({ v, onSim, busy }) {
+const NET_PRESETS = [
+  { id: 'auto', label: 'Auto (2G/3G/4G)' },
+  { id: 'lte_3g', label: '4G + 3G' },
+  { id: 'lte_only', label: '4G only (lock LTE)' },
+  { id: '3g_2g', label: '3G + 2G' },
+  { id: 'gsm_only', label: '2G only' },
+];
+
+export default function CellularPage({ v, onSim, onSimSlot, busy }) {
   const [bands, setBands] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [applied, setApplied] = useState(new Set());
   const [prevPolicy, setPrevPolicy] = useState(null);
   const [bandMsg, setBandMsg] = useState('');
   const [bandBusy, setBandBusy] = useState(false);
+  const [netBusy, setNetBusy] = useState(false);
+  const [netMsg, setNetMsg] = useState('');
+
+  // #### Explanation: network-mode lock. The backend sets allowed modes and
+  // reads the result back from the modem; nothing is claimed before that.
+  const applyNetMode = async (preset) => {
+    setNetBusy(true);
+    try {
+      const r = await callWayneRpc('set_network_mode', { preset, confirmation: 'confirm-network-mode' }).catch(() => null);
+      setNetMsg(r?.ok ? (r.detail || 'Network mode applied.') : `Not applied: ${r?.error || 'RPC failed'}`);
+    } finally {
+      setNetBusy(false);
+    }
+  };
 
   // #### Explanation: only the modem's own list is shown; the backend rejects
   // anything the modem does not advertise.
@@ -68,9 +90,7 @@ export default function CellularPage({ v, onSim, busy }) {
             {v.model || 'wayne'} • ModemManager + QMI NAS reads
           </p>
         </div>
-        <button disabled={busy} onClick={onSim} className="px-4 py-2 rounded-xl bg-black/[0.055] dark:bg-white/[0.07] border border-black/10 text-xs font-bold disabled:opacity-50">
-          Switch SIM
-        </button>
+        <span className="chip !bg-brandGreen/15 !text-brandGreen">{v.cell.simSlot === null ? `SIM ${DASH}` : `SIM ${v.cell.simSlot} active`}</span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -110,6 +130,45 @@ export default function CellularPage({ v, onSim, busy }) {
             <div className="kv-row"><span>Source</span><span className="font-extrabold">{v.signal.source || DASH}</span></div>
           </div>
         </div>
+      </div>
+
+      {/* SIM slot + network-mode lock — merged in from the old Radio page */}
+      <div className="glass-card">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-[15px] font-extrabold">📶 SIM slot &amp; network mode</span>
+          <span className="chip !bg-brandGreen/15 !text-brandGreen">{v.cell.networkMode || DASH}</span>
+        </div>
+        <div className="flex flex-wrap gap-2 mb-3">
+          {[1, 2].map((s) => (
+            <button
+              key={s}
+              disabled={busy}
+              onClick={() => onSimSlot(s)}
+              className={`px-3.5 py-2 rounded-xl border text-xs font-extrabold transition disabled:opacity-50 ${
+                v.cell.simSlot === s
+                  ? 'bg-brandGreen text-white border-brandGreen shadow'
+                  : 'bg-black/[0.055] dark:bg-white/[0.07] border-black/10'
+              }`}
+            >
+              {v.cell.simSlot === s ? `SIM ${s} • active` : `Switch to SIM ${s}`}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {NET_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              disabled={netBusy}
+              onClick={() => applyNetMode(p.id)}
+              className="px-3 py-1.5 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-black/[0.055] dark:bg-white/[0.07] text-xs font-bold disabled:opacity-40"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[13px] text-[#686d76] dark:text-gray-400 mt-3">
+          {netMsg || 'Allowed modes are set on the modem and read back; the modem re-registers afterwards. Switching a SIM also re-enables the modem, because ModemManager disables it after a UIM change.'}
+        </p>
       </div>
 
       {/* Band / frequency-range selection */}

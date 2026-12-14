@@ -26,3 +26,14 @@
 @utility kv-row { @apply flex items-center justify-between gap-2 text-[13px] font-semibold text-[#4b5058] dark:text-gray-300; }
 @utility partition-item { @apply flex flex-col gap-1.5 rounded-[16px] bg-black/[0.04] dark:bg-white/[0.05] p-2.5; }
 @utility no-scrollbar { scrollbar-width: none; }
+
+/* #### Explanation: the page transition the mockup had. It lives here rather
+   than inline so it ships in the bundle, and it honours reduced-motion. */
+@keyframes fadeSlide {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-fade { animation: fadeSlide 0.26s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .page-fade { animation: none; }
+}
