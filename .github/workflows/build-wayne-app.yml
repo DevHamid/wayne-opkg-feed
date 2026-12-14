@@ -1,0 +1,365 @@
+name: Build luci-app-wayne-modemmanager package (ipk + apk)
+
+# Builds the merged Wayne Modem Manager app from source in GitHub Actions:
+#
+#   * ./build-all.sh  — Node (vite) frontend + Rust (aarch64-unknown-linux-musl)
+#     backend, producing files/ from source. No prebuilt binaries anywhere.
+#   * .ipk — ImmortalWrt 24.10.4 SDK packages files/ into aarch64_generic/.
+#     Committing it triggers index.yml, which regenerates Packages/Packages.gz
+#     for assemble-2410.py.
+#   * .apk — ImmortalWrt 25.12.1 SDK packages files/ into
+#     apk/25.12/aarch64_generic/. The lane index is regenerated/signed by the
+#     operator with the profile-private key (never in this repo, never in CI).
+#
+# Gates: node --check + tools/page-sim.js + page-sim-radio.js (post-build),
+# check-page-acl.py + tools/check-vendored.py, and ELF identity of the backend.
+
+on:
+  push:
+    paths:
+      - 'packages/luci-app-wayne-modemmanager/**'
+      - '.github/workflows/build-wayne-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PKG: luci-app-wayne-modemmanager
+  PKG_DIR: packages/${PKG}
+  IPK_VERSION: 1.2.0-r1
+  APK_VERSION: 1.2.0-r1
+  NODE_MAJOR: '26'
+  RUST_CHANNEL: stable
+  RUST_TARGET: aarch64-unknown-linux-musl
+  SDK_2410: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+  SDK_2410_URL: https://downloads.immortalwrt.org/releases/24.10.4/targets/armsr/armv8/${{ env.SDK_2410 }}
+  SDK_2512: immortalwrt-sdk-25.12.1-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+  SDK_2512_URL: https://downloads.immortalwrt.org/releases/25.12.1/targets/armsr/armv8/${{ env.SDK_2512 }}
+  IPK_LANE: aarch64_generic
+  APK_LANE: apk/25.12/aarch64_generic
+  RELEASE_TAG: luci-app-wayne-modemmanager-${IPK_VERSION}
+
+jobs:
+  app:
+    name: Build app payload from source (Node + Rust)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: feed
+
+      - name: Free disk space (SDK + toolchain are large)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install host deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch rsync unzip bzip2 binutils
+
+      - name: Set up Node ${{ env.NODE_MAJOR }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '${{ env.NODE_MAJOR }}'
+          cache: 'npm'
+          cache-dependency-path: feed/${PKG_DIR}/frontend-web/package-lock.json
+
+      - name: Set up Rust ${{ env.RUST_CHANNEL }} + ${{ env.RUST_TARGET }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_CHANNEL }}
+          targets: ${{ env.RUST_TARGET }}
+
+      - name: Build frontend + backend from source
+        working-directory: feed/${PKG_DIR}
+        run: ./build-all.sh
+
+      - name: Gate — node --check on shipped views
+        run: |
+          for view in dashboard modem radio; do
+            node --check "feed/${PKG_DIR}/files/www/luci-static/resources/view/wayne/${view}.js"
+          done
+
+      - name: Gate — page simulators
+        run: |
+          node feed/${PKG_DIR}/tools/page-sim.js
+          node feed/${PKG_DIR}/tools/page-sim-radio.js
+
+      - name: Gate — one package, one menu entry, one ACL, every RPC granted
+        run: python3 check-page-acl.py feed
+
+      - name: Gate — vendored assets match their pins
+        run: python3 feed/${PKG_DIR}/tools/check-vendored.py feed
+
+      - name: Gate — backend ELF is static aarch64 musl
+        run: |
+          set -e
+          ELF="feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
+          test -f "$ELF" || { echo "::error::wayne.telemetry missing — backend build failed"; exit 1; }
+          readelf -h "$ELF" | grep -E 'Magic:|Class:|Machine:|Type:'
+          ! readelf -d "$ELF" >/dev/null 2>&1 || { echo "::error::wayne.telemetry is not static (dynamic section present)"; exit 1; }
+          echo "static aarch64 ELF OK"
+
+      - name: Upload built payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayne-app-payload
+          path: |
+            feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry
+            feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js
+          if-no-files-found: error
+
+  ipk:
+    name: Build .ipk (ImmortalWrt 24.10 SDK)
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: feed
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install host deps + zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch rsync unzip bzip2 binutils
+
+      - name: Download + unpack SDK
+        run: |
+          echo "Fetching ${{ env.SDK_2410 }}"
+          curl -fsSL -o sdk.tar.zst "${{ env.SDK_2410_URL }}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+
+      - name: Link package into SDK tree
+        run: |
+          ln -sfn "../../feed/${PKG_DIR}" "${SDK_DIR}/package/${PKG}"
+          ls -l "${SDK_DIR}/package/${PKG}"
+
+      - name: defconfig + select our package
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          make defconfig >/dev/null
+          printf 'CONFIG_PACKAGE_luci-app-wayne-modemmanager=y\n' >> .config
+          make olddefconfig >/dev/null
+          grep -E 'CONFIG_PACKAGE_luci-app-wayne-modemmanager|CONFIG_TARGET_armsr' .config
+        env:
+          FORCE: "1"
+
+      - name: Compile package
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          make package/${PKG}/compile -j"$(nproc)" || make package/${PKG}/compile -j1 V=s
+          echo "--- produced packages ---"
+          find bin/packages -type f | sort
+        env:
+          FORCE: "1"
+
+      - name: Verify .ipk control record
+        working-directory: .
+        run: |
+          set -e
+          IPK=$(find "${SDK_DIR}/bin/packages" -path "*${IPK_LANE}*" -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
+          test -n "$IPK" || { echo "::error::expected ${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk not produced"; exit 1; }
+          python3 - "$IPK" <<'PY'
+          import io, sys, tarfile
+          ipk = sys.argv[1]
+          with tarfile.open(ipk, 'r:*') as outer:
+              ctrl_name = next(m.name for m in outer.getmembers()
+                               if m.name.lstrip('./').startswith('control.tar'))
+              inner = tarfile.open(fileobj=outer.extractfile(ctrl_name).read(), mode='r:*')
+              ctrl_m = next(m for m in inner if m.name.lstrip('./') == 'control')
+              ctrl = {k.strip(): v.strip() for k, v in (
+                  line.split(':', 1) for line in inner.extractfile(ctrl_m).read().decode().splitlines() if ':' in line)}
+          for f in ('Package', 'Version', 'Architecture', 'Depends'):
+              print(f'{f}: {ctrl.get(f)}')
+          assert ctrl['Package'] == '${PKG}', ctrl
+          assert ctrl['Version'] == '${IPK_VERSION}', ctrl
+          assert ctrl['Architecture'] == '${IPK_LANE}', ctrl
+          for dep in ('luci-base', 'rpcd', 'modemmanager'):
+              assert dep in ctrl['Depends'], ctrl['Depends']
+          print('control record OK')
+          PY
+
+      - name: Publish .ipk to feed lane
+        working-directory: .
+        run: |
+          set -e
+          mkdir -p feed/${IPK_LANE}
+          found=0
+          while IFS= read -r f; do
+            cp "$f" feed/${IPK_LANE}/
+            found=1
+            echo "copied $(basename "$f")"
+          done < <(find "${SDK_DIR}/bin/packages" -path "*${IPK_LANE}*" -name "${PKG}_*.ipk")
+          test "$found" -eq 1 || { echo "::error::no .ipk produced"; exit 1; }
+          ls -la feed/${IPK_LANE}/${PKG}_*.ipk
+
+      - name: Commit .ipk (triggers index.yml regen)
+        working-directory: feed
+        run: |
+          git config user.name "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ${IPK_LANE}/${PKG}_*.ipk
+          if git diff --cached --quiet; then
+            echo "No new/changed .ipk."
+          else
+            git commit -m "ci(sdk): build ${PKG} ${IPK_VERSION} from source"
+            git push
+          fi
+
+      - name: Upload .ipk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayne-app-ipk
+          path: feed/${IPK_LANE}/${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk
+          if-no-files-found: error
+
+  apk:
+    name: Build .apk (ImmortalWrt 25.12 SDK)
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: feed
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install host deps + zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch rsync unzip bzip2 binutils
+
+      - name: Fetch apk-tools static (same pin as check-apk.yml / ROM CI)
+        run: |
+          set -eu
+          curl -fL --retry 3 -o "$RUNNER_TEMP/apk-static.apk" \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk
+          echo 'fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
+
+      - name: Download + unpack SDK
+        run: |
+          echo "Fetching ${{ env.SDK_2512 }}"
+          curl -fsSL -o sdk.tar.zst "${{ env.SDK_2512_URL }}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+
+      - name: Link package into SDK tree
+        run: |
+          ln -sfn "../../feed/${PKG_DIR}" "${SDK_DIR}/package/${PKG}"
+          ls -l "${SDK_DIR}/package/${PKG}"
+
+      - name: defconfig + select our package
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          make defconfig >/dev/null
+          printf 'CONFIG_PACKAGE_luci-app-wayne-modemmanager=y\n' >> .config
+          make olddefconfig >/dev/null
+          grep -E 'CONFIG_PACKAGE_luci-app-wayne-modemmanager|CONFIG_TARGET_armsr' .config
+        env:
+          FORCE: "1"
+
+      - name: Compile package
+        working-directory: .
+        run: |
+          cd "${SDK_DIR}"
+          make package/${PKG}/compile -j"$(nproc)" || make package/${PKG}/compile -j1 V=s
+          echo "--- produced packages ---"
+          find bin/packages -type f | sort
+        env:
+          FORCE: "1"
+
+      - name: Verify .apk metadata and deps
+        working-directory: .
+        run: |
+          set -e
+          APK=$(find "${SDK_DIR}/bin/packages" -name '*.apk' | head -1)
+          test -n "$APK" || { echo "::error::no .apk produced"; find "${SDK_DIR}/bin/packages" -type f; exit 1; }
+          "$RUNNER_TEMP/sbin/apk.static" --allow-untrusted adbdump --format json "$APK" > apk-info.json
+          python3 - <<'PY'
+          import json, os, sys
+          info = json.load(open('apk-info.json'))['info']
+          print(json.dumps(info, indent=2))
+          assert info['name'] == '${PKG}', info
+          assert info['version'] == '${APK_VERSION}', info
+          assert info['arch'] == 'aarch64_generic', info
+          for dep in ('libc', 'luci-base', 'rpcd', 'modemmanager'):
+              assert dep in info['depends'], info['depends']
+          assert int(info.get('installed-size', 0)) > 0
+          print('apk metadata OK')
+          PY
+
+      - name: Publish .apk to feed lane
+        working-directory: .
+        run: |
+          set -e
+          mkdir -p feed/${APK_LANE}
+          APK=$(find "${SDK_DIR}/bin/packages" -name '*.apk' | head -1)
+          cp "$APK" feed/${APK_LANE}/
+          ls -la feed/${APK_LANE}/
+
+      - name: Commit .apk (lane index regenerated + signed by operator)
+        working-directory: feed
+        run: |
+          git config user.name "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ${APK_LANE}/
+          if git diff --cached --quiet; then
+            echo "No new/changed .apk."
+          else
+            git commit -m "ci(sdk): build ${PKG} ${APK_VERSION} apk from source"
+            git push
+          fi
+
+      - name: Upload .apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayne-app-apk
+          path: feed/${APK_LANE}/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish artifacts to release
+    needs: [ipk, apk]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: lane
+      - name: Publish ipk + apk to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="${RELEASE_TAG}"
+          IPK=$(find lane -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
+          APK=$(find lane -name '*.apk' | head -1)
+          test -n "$IPK" || { echo "::error::ipk artifact missing"; exit 1; }
+          test -n "$APK" || { echo "::error::apk artifact missing"; exit 1; }
+          echo "ipk:  $IPK"
+          echo "apk:  $APK"
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" --title "luci-app-wayne-modemmanager ${IPK_VERSION}" \
+              --notes "Built from source: Node + aarch64-unknown-linux-musl Rust toolchain.\n\nipk (ImmortalWrt 24.10 SDK) + apk (ImmortalWrt 25.12 SDK), version ${IPK_VERSION}."
+          fi
+          gh release upload "$TAG" "$IPK" "$APK" --clobber
+          echo "release $TAG published"
