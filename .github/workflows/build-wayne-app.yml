@@ -220,13 +220,14 @@ jobs:
             echo "No new/changed .ipk."
           else
             git commit -m "ci(sdk): build ${PKG} ${IPK_VERSION} from source"
-            # The .apk job commits to the same branch concurrently; rebase
-            # and retry instead of failing the whole lane on a push race.
+            # Both SDK jobs commit to master concurrently; rebase and retry
+            # instead of parking the artifact on a side branch where the
+            # served index never sees it.
             for attempt in 1 2 3 4 5; do
-              if git push origin HEAD:ci/app-build-ipk-apk; then echo "pushed (attempt $attempt)"; exit 0; fi
+              if git push origin HEAD:master; then echo "pushed (attempt $attempt)"; exit 0; fi
               echo "push rejected, rebasing (attempt $attempt)"
               git fetch origin
-              git rebase origin/ci/app-build-ipk-apk || { echo "::error::rebase failed"; exit 1; }
+              git rebase origin/master || { echo "::error::rebase failed"; exit 1; }
               sleep $((attempt * 3))
             done
             echo "::error::push failed after 5 attempts"; exit 1
@@ -334,7 +335,10 @@ jobs:
           cp "$APK" feed/${APK_LANE}/
           ls -la feed/${APK_LANE}/
 
-      - name: Commit .apk (lane index regenerated + signed by operator)
+      - name: Regenerate the lane index (unsigned; the operator may re-sign)
+        run: python3 feed/make-apk-lane-index.py --apk "$RUNNER_TEMP/sbin/apk.static"
+
+      - name: Commit .apk + lane index (operator may re-sign the index)
         working-directory: feed
         run: |
           git config user.name "wayne-feed-bot"
@@ -345,10 +349,10 @@ jobs:
           else
             git commit -m "ci(sdk): build ${PKG} ${APK_VERSION} apk from source"
             for attempt in 1 2 3 4 5; do
-              if git push origin HEAD:ci/app-build-ipk-apk; then echo "pushed (attempt $attempt)"; exit 0; fi
+              if git push origin HEAD:master; then echo "pushed (attempt $attempt)"; exit 0; fi
               echo "push rejected, rebasing (attempt $attempt)"
               git fetch origin
-              git rebase origin/ci/app-build-ipk-apk || { echo "::error::rebase failed"; exit 1; }
+              git rebase origin/master || { echo "::error::rebase failed"; exit 1; }
               sleep $((attempt * 3))
             done
             echo "::error::push failed after 5 attempts"; exit 1
@@ -378,7 +382,7 @@ jobs:
           set -e
           TAG="${RELEASE_TAG}"
           IPK=$(find lane -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
-          APK=$(find lane -name '*.apk' | head -1)
+          APK=$(find lane -name "${PKG}-${APK_VERSION}.apk" | head -1)
           test -n "$IPK" || { echo "::error::ipk artifact missing"; exit 1; }
           test -n "$APK" || { echo "::error::apk artifact missing"; exit 1; }
           echo "ipk:  $IPK"
@@ -387,5 +391,13 @@ jobs:
             gh release create "$TAG" --title "luci-app-wayne-modemmanager ${IPK_VERSION}" \
               --notes "Built from source: Node + aarch64-unknown-linux-musl Rust toolchain.\n\nipk (ImmortalWrt 24.10 SDK) + apk (ImmortalWrt 25.12 SDK), version ${IPK_VERSION}."
           fi
+          # A previous release run could leave a differently-named asset behind
+          # (the artifact dir holds the whole lane). Keep only the exact pair.
+          for asset in $(gh release view "$TAG" --json assets --jq '.assets[].name'); do
+            case "$asset" in
+              "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk"|"${PKG}-${APK_VERSION}.apk") ;;
+              *) echo "removing stale asset $asset"; gh release delete-asset "$TAG" "$asset" --yes ;;
+            esac
+          done
           gh release upload "$TAG" "$IPK" "$APK" --clobber
           echo "release $TAG published"
