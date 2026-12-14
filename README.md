@@ -103,7 +103,7 @@ one menu entry, one ACL file**:
 
 Menu route: one sidebar row `admin/modem/wayne` (*Wayne Modem Manager*) that lands
 on `admin/modem/wayne/dashboard`; tabs at `admin/modem/wayne/{dashboard,modem,radio}`.
-ACL object: `luci-app-wayne-modemmanager`. Version `1.2.0-r1`.
+ACL object: `luci-app-wayne-modemmanager`. Version `1.2.0-r2`.
 
 `packages/luci-app-wayne-modem/`, its built noarch `.apk`, its `upstream.json`
 entry and `build-wayne-modem.yml` are **deleted**: the merge folds them in, and the
@@ -153,15 +153,28 @@ node --check packages/luci-app-wayne-modemmanager/files/www/luci-static/resource
 node tools/page-sim.js             # modem page renders with full, absent and stale payloads
 ```
 
-Install (once t_548d7d25 publishes the artifacts):
+Install from the feed:
 
 ```sh
-# opkg, 24.10
+# opkg, 24.10 (aarch64_generic/ = the .ipk lane + generated Packages index)
 echo 'src/gz wayne https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/aarch64_generic/' >> /etc/opkg/customfeeds.conf
 opkg update && opkg install luci-app-wayne-modemmanager
-# apk, 25.12
-apk add luci-app-wayne-modemmanager
+
+# apk, 25.12 (apk/25.12/aarch64_generic/ = the .apk lane + lane packages.adb)
+wget -O /etc/apk/keys/wayne-themes.pem https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/apk/25.12/keys/wayne-themes.pem
+printf '%s\n' 'https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/apk/25.12/aarch64_generic/packages.adb' \
+  > /etc/apk/repositories.d/wayne-app.list
+apk update && apk add luci-app-wayne-modemmanager
 ```
+
+`apk/25.12/aarch64_generic/packages.adb` is generated from the lane `.apk`
+files by `make-apk-lane-index.py` (never hand-edited, so the index cannot list
+a package the lane does not ship) and CI fails when the two drift apart.
+The package deliberately declares **no `kmod-*` dependency**: it targets
+images that reuse a vendor kernel with `NF_CONNTRACK` built in, and the armsr
+target publishes no kmods, so a hard kmod dep would make it uninstallable on
+its only hardware. Traffic counters fall back to `/proc/net/dev` when `vnstat`
+is absent.
 
 The package does **not** ship the `/usr/lib/wayne/*` helpers or the ROM's
 `wayne.dashboard` / `wayne.charge` ubus objects; those stay in the ROM overlay, and

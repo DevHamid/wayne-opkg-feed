@@ -4,6 +4,7 @@ on:
     paths:
       - 'apk/**'
       - 'make-apk-index.py'
+      - 'make-apk-lane-index.py'
       - '.github/workflows/check-apk.yml'
   workflow_dispatch:
 permissions:
@@ -24,3 +25,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
       - name: Verify package identities, checksums, signatures and index
         run: python3 make-apk-index.py --apk "$RUNNER_TEMP/sbin/apk.static"
+
+      - name: Verify the aarch64_generic lane index matches the lane APKs
+        run: python3 make-apk-lane-index.py --apk "$RUNNER_TEMP/sbin/apk.static" --check

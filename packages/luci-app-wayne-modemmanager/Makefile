@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wayne-modemmanager
 PKG_VERSION:=1.2.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_MAINTAINER:=devhamid
 PKG_LICENSE:=MIT
 
@@ -19,7 +19,11 @@ define Package/$(PKG_NAME)
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI Modem Manager for Xiaomi Mi 6X (wayne)
-  DEPENDS:=@aarch64 +luci-base +rpcd +rpcd-mod-luci +rpcd-mod-iwinfo +modemmanager +vnstat2 +iwinfo +kmod-nf-conntrack
+  # No kmod-* dependency: this app targets images that reuse a vendor
+  # 4.19 kernel with NF_CONNTRACK built in (CONFIG_NF_CONNTRACK=y), and the
+  # armsr target publishes no kmods at all, so a hard kmod dep makes the
+  # package uninstallable on the only hardware it ships to.
+  DEPENDS:=@aarch64 +luci-base +rpcd +rpcd-mod-luci +rpcd-mod-iwinfo +modemmanager +vnstat2 +iwinfo
 endef
 
 define Package/$(PKG_NAME)/conffiles
