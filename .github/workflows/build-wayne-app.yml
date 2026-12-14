@@ -34,7 +34,6 @@ env:
   RUST_TARGET: aarch64-unknown-linux-musl
   IPK_LANE: aarch64_generic
   APK_LANE: apk/25.12/aarch64_generic
-  RELEASE_TAG: luci-app-wayne-modemmanager-1.2.0-r2
 
 jobs:
   app:
@@ -243,7 +242,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: wayne-app-ipk
-          path: feed/aarch64_generic/luci-app-wayne-modemmanager_1.2.0-r2_aarch64_generic.ipk
+          path: feed/aarch64_generic/luci-app-wayne-modemmanager_*_aarch64_generic.ipk
           if-no-files-found: error
 
   apk:
@@ -386,7 +385,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          TAG="${RELEASE_TAG}"
+          # derive from the version so a bump cannot leave a stale tag behind
+          TAG="luci-app-wayne-modemmanager-${IPK_VERSION}"
           IPK=$(find lane -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
           APK=$(find lane -name "${PKG}-${APK_VERSION}.apk" | head -1)
           test -n "$IPK" || { echo "::error::ipk artifact missing"; exit 1; }
