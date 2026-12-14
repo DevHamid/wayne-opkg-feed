@@ -7,7 +7,8 @@ import cssText from './index.css?inline';
 
 // Global function called by the LuCI view (dashboard.js)
 window.mountWayneDashboard = function (hostElement, rpc) {
-  setRpc(rpc);
+  // Only a real session replaces the current client; in dev the fixture stays.
+  if (rpc) setRpc(rpc);
   // Tailwind v4 @property rules are ignored inside Shadow DOM, so register them on the page.
   const props = document.createElement('style');
   props.textContent = (cssText.match(/@property[^{]+\{[^}]*\}/g) || []).join('');
@@ -26,8 +27,17 @@ window.mountWayneDashboard = function (hostElement, rpc) {
   root.render(<App />);
 };
 
-// Auto-mount when running in standalone dev mode
+// #### Explanation: standalone dev only. `import.meta.env.DEV` is replaced by
+// `false` in the production build, so the fixture import below is dropped from
+// the shipped app.js and only real ubus replies can reach the render path.
 const devRoot = document.getElementById('root');
 if (devRoot) {
-  window.mountWayneDashboard(devRoot);
+  if (import.meta.env.DEV) {
+    import('./api/dev-fixtures.js').then(({ demoRpc }) => {
+      setRpc(demoRpc, true);
+      window.mountWayneDashboard(devRoot);
+    });
+  } else {
+    window.mountWayneDashboard(devRoot);
+  }
 }

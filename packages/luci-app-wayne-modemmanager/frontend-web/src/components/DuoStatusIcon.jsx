@@ -1,7 +1,10 @@
-// #### Explanation: ring = battery, dots = signal, arcs = Wi-Fi.
+// #### Explanation: ring = battery, dots = signal, arcs = Wi-Fi. A reading the
+// backend could not provide draws as an empty track; no default percentage.
 import React from 'react';
+import { DASH } from '../lib/format';
 
 export const getTierColor = (pct, dark) => {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,30,34,0.16)';
   if (pct >= 80) return '#16b864';
   if (pct >= 35) return dark ? '#d4d4d8' : '#181a1f';
   if (pct >= 20) return '#eab308';
@@ -9,6 +12,7 @@ export const getTierColor = (pct, dark) => {
 };
 
 export const getTierLabel = (pct) => {
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return DASH;
   if (pct >= 80) return 'Green';
   if (pct >= 35) return 'Black';
   if (pct >= 20) return 'Yellow';
@@ -16,13 +20,12 @@ export const getTierLabel = (pct) => {
 };
 
 export default function DuoStatusIcon({
-  batPct = 99,
-  signalPct = 88,
-  signalBars = 4,
-  wifiOn = true,
-  wifiStrength = 3,
+  batPct = null,
+  signalPct = null,
+  signalBars = null,
+  wifiOn = false,
+  wifiStrength = 0,
   airplane = false,
-  lowPower = false,
   dark = false,
   className = 'w-12 h-12',
 }) {
@@ -33,13 +36,14 @@ export default function DuoStatusIcon({
   const [sx, sy] = pt(R, 138), [ex, ey] = pt(R, 42);
   const arc = `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${R} ${R} 0 1 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`;
   const maxLen = 2 * Math.PI * R * (264 / 360);
-  const fillLen = Math.max(0.1, (batPct / 100) * maxLen);
+  const pct = typeof batPct === 'number' && Number.isFinite(batPct) ? Math.max(0, Math.min(100, batPct)) : 0;
+  const fillLen = Math.max(0.1, (pct / 100) * maxLen);
 
   const fg = dark ? '#f3f4f6' : '#2b2e34';
   const track = dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,30,34,0.16)';
-  const batColor = lowPower && batPct >= 35 ? '#eab308' : getTierColor(batPct, dark);
+  const batColor = getTierColor(batPct, dark);
   const sigColor = getTierColor(signalPct, dark);
-  const activeBars = airplane ? 0 : signalBars;
+  const activeBars = airplane ? 0 : signalBars ?? 0;
   const wLvl = wifiOn && !airplane ? wifiStrength : 0;
 
   const wy = 66;

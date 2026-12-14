@@ -1,80 +1,166 @@
-// #### Explanation: Wi-Fi radio. PLACEHOLDER values (needs iwinfo).
+// #### Explanation: Wi-Fi straight from iwinfo — `info` for the link, `assoclist`
+// for associated stations, `scan` only when the user asks (a scan drops the link
+// briefly on some drivers). No band or mode is invented: what iwinfo reports is
+// what is shown.
 import React, { useState } from 'react';
 import AreaChart from '../components/AreaChart';
+import { DASH, fmt, fmtDuration, fmtKbps, fmtMbps } from '../lib/format';
 
-export default function WifiPage({ state, series, onSwitchBand, onToggleWifi }) {
-  const [scanOpen, setScanOpen] = useState(false);
-  const [mode, setMode] = useState('Client');
-  const is5G = state.wifiBand === '5G';
+const encLabel = (e) => {
+  if (!e) return DASH;
+  if (!e.enabled) return 'open';
+  const parts = [];
+  if (Array.isArray(e.wpa) && e.wpa.length) parts.push(e.wpa.map((n) => (n === 1 ? 'WPA' : `WPA${n}`)).join('/'));
+  if (Array.isArray(e.authentication) && e.authentication.length) parts.push(e.authentication.join('/'));
+  if (Array.isArray(e.ciphers) && e.ciphers.length) parts.push(e.ciphers.join('/'));
+  return parts.length ? parts.join(' • ') : 'enabled';
+};
+
+export default function WifiPage({ v, onScan }) {
+  const [scanning, setScanning] = useState(false);
+  const devices = v.wifi.devices || [];
+  const dev = devices[0] || null;
+  const radios = v.wifi.radios || [];
+  const clients = dev?.clients;
+
+  const doScan = async () => {
+    setScanning(true);
+    try {
+      await onScan();
+    } finally {
+      setScanning(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-[1.35rem] font-extrabold tracking-tight">Wireless (LuCI Extended)</h2>
-          <p className="text-[13px] text-[#686d76] dark:text-gray-400 font-medium mt-0.5">Qualcomm WCN3990 • Dual-Band 802.11ac / 802.11n (`phy0` / `wlan0`)</p>
+          <p className="text-[13px] text-[#686d76] dark:text-gray-400 font-medium mt-0.5">
+            iwinfo {dev ? `${dev.name} • ${dev.phy || 'phy'}` : DASH} • {dev?.hwmode ? `802.11${dev.hwmode}` : DASH} {dev?.htmode ? `(${dev.htmode})` : ''}
+          </p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <button onClick={onSwitchBand} className="px-4 py-2 rounded-xl bg-black/[0.055] dark:bg-white/[0.07] border border-black/10 text-xs font-bold">
-            Band: {is5G ? '5 GHz (ac)' : '2.4 GHz (n)'}
-          </button>
-          <button onClick={() => setScanOpen((v) => !v)} className="px-4 py-2 rounded-xl bg-brandGreen text-white shadow text-xs font-bold">
-            Scan Networks
+          <span className={`chip ${v.wifi.enabled ? '!bg-brandGreen/15 !text-brandGreen' : ''}`}>
+            {v.wifi.enabled === null ? DASH : v.wifi.enabled ? 'Radio up' : 'Radio down'}
+          </span>
+          <button
+            disabled={!dev || scanning}
+            onClick={doScan}
+            className="px-4 py-2 rounded-xl bg-brandGreen text-white shadow text-xs font-bold disabled:opacity-50"
+          >
+            {scanning ? 'Scanning…' : 'Scan Networks'}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">📶 Radio Status</span><span className="chip !bg-brandGreen/15 !text-brandGreen">{state.wifiEnabled ? 'Connected' : 'Disabled'}</span></div>
-          <div className="text-[2.1rem] font-black">{!state.wifiEnabled ? '0 Mbps' : is5G ? '390 Mbps' : '144 Mbps'}</div>
-          <div className="text-[13.5px] font-bold text-[#686d76] mt-1 mb-3">
-            {is5G ? 'Wi-Fi 5 (802.11ac) • 68% (-66 dBm)' : 'Wireless N (802.11n) • 84% (-58 dBm)'}
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[15px] font-extrabold">📶 Link</span>
+            <span className="chip !bg-brandGreen/15 !text-brandGreen">{dev?.mode || DASH}</span>
           </div>
-          <div className="flex gap-2 flex-wrap">
-            <button onClick={onToggleWifi} className="px-3.5 py-2 rounded-xl bg-black/[0.055] dark:bg-white/[0.07] border border-black/10 text-xs font-bold">
-              {state.wifiEnabled ? 'Disable Radio' : 'Enable Radio'}
-            </button>
-            <button onClick={() => setMode((m) => (m === 'Client' ? 'Hotspot AP' : 'Client'))} className="px-3.5 py-2 rounded-xl bg-black/[0.055] dark:bg-white/[0.07] border border-black/10 text-xs font-bold">
-              Mode: {mode}
-            </button>
+          <div className="text-[2.1rem] font-black">{fmtKbps(dev?.bitrateKbps)}</div>
+          <div className="text-[13.5px] font-bold text-[#686d76] mt-1 mb-3">
+            {dev?.signal === null || dev?.signal === undefined ? DASH : `${dev.signal} dBm`}
+            {dev?.quality !== null && dev?.quality !== undefined && dev?.qualityMax ? ` • ${dev.quality}/${dev.qualityMax} quality` : ''}
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="kv-row"><span>SSID</span><span className="font-extrabold">{dev?.ssid || DASH}</span></div>
+            <div className="kv-row"><span>BSSID</span><span className="font-extrabold tabular-nums">{dev?.bssid || DASH}</span></div>
+            <div className="kv-row"><span>Band / channel</span><span className="font-extrabold">{dev ? `${dev.band || DASH} • ch ${fmt(dev.channel, 0)}` : DASH}</span></div>
+            <div className="kv-row"><span>Frequency</span><span className="font-extrabold">{dev ? fmt(dev.freqMhz, 0, 'MHz') : DASH}</span></div>
           </div>
         </div>
 
         <div className="glass-card lg:col-span-2">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🌐 Interface &amp; DHCP Details (LuCI)</span><span className="chip">wlan0</span></div>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[15px] font-extrabold">🌐 Interface &amp; DHCP Details (live)</span>
+            <span className="chip">{v.net?.proto || DASH}</span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-2.5">
-              <div className="kv-row"><span>SSID / BSSID</span><span className="font-extrabold">{is5G ? 'wayne_5G (c4:6e:1f:..)' : 'wayne_2.4G (c4:6e:1f:..)'}</span></div>
-              <div className="kv-row"><span>Frequency / Ch</span><span className="font-extrabold">{is5G ? '5785 MHz • Ch 157' : '2462 MHz • Ch 11'}</span></div>
-              <div className="kv-row"><span>Channel Width</span><span className="font-extrabold">{is5G ? '80 MHz (VHT80)' : '20 MHz (HT20)'}</span></div>
-              <div className="kv-row"><span>Tx Power</span><span className="font-extrabold">20 dBm (100 mW)</span></div>
+              <div className="kv-row"><span>Device / proto</span><span className="font-extrabold">{v.net ? `${v.net.device || DASH} • ${v.net.proto || DASH}` : DASH}</span></div>
+              <div className="kv-row"><span>IPv4 address</span><span className="font-extrabold tabular-nums">{v.net?.ipv4 ? `${v.net.ipv4}/${fmt(v.net.mask, 0)}` : DASH}</span></div>
+              <div className="kv-row"><span>Gateway</span><span className="font-extrabold tabular-nums">{v.net?.gateway || DASH}</span></div>
+              <div className="kv-row"><span>DNS</span><span className="font-extrabold tabular-nums">{v.net?.dns?.length ? v.net.dns.join(', ') : DASH}</span></div>
             </div>
             <div className="flex flex-col gap-2.5">
-              <div className="kv-row"><span>IPv4 Address</span><span className="font-extrabold">192.168.8.167</span></div>
-              <div className="kv-row"><span>Gateway / DNS1</span><span className="font-extrabold">192.168.8.1</span></div>
-              <div className="kv-row"><span>Subnet Mask</span><span className="font-extrabold">255.255.255.0</span></div>
-              <div className="kv-row"><span>DHCP Lease</span><span className="font-extrabold">12h (lan)</span></div>
+              <div className="kv-row"><span>Tx power</span><span className="font-extrabold">{dev ? fmt(dev.txpower, 0, 'dBm') : DASH}</span></div>
+              <div className="kv-row"><span>HT mode</span><span className="font-extrabold">{dev?.htmode || DASH}</span></div>
+              <div className="kv-row"><span>Encryption</span><span className="font-extrabold">{encLabel(dev?.encryption)}</span></div>
+              <div className="kv-row"><span>Uplink uptime</span><span className="font-extrabold">{fmtDuration(v.net?.uptimeS)}</span></div>
             </div>
           </div>
         </div>
       </div>
 
-      {scanOpen && (
-        <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🔍 Nearby Access Points</span><button className="chip" onClick={() => setScanOpen(false)}>Close ✕</button></div>
+      <div className="glass-card">
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-[15px] font-extrabold">👥 Connected Clients (iwinfo assoclist)</span>
+          <span className="chip">{clients ? `${clients.length} station${clients.length === 1 ? '' : 's'}` : DASH}</span>
+        </div>
+        {clients && clients.length ? (
           <div className="flex flex-col gap-2.5">
-            <div className="kv-row"><span>wayne_5G (Ch 157 • WPA2/WPA3)</span><span className="font-extrabold text-brandGreen">-66 dBm (Connected)</span></div>
-            <div className="kv-row"><span>OpenWrt_Mesh_2.4G (Ch 11 • WPA2)</span><span className="font-extrabold">-58 dBm</span></div>
-            <div className="kv-row"><span>Studio_AP_AC (Ch 36 • WPA2)</span><span className="font-extrabold">-74 dBm</span></div>
+            {clients.map((c) => (
+              <div className="kv-row" key={c.mac}>
+                <span className="font-mono">{c.mac}</span>
+                <span className="font-extrabold tabular-nums">
+                  {fmt(c.signal, 0, 'dBm')} • idle {fmtDuration(c.inactiveS)} • thr {fmtKbps(c.thrKbps)} • ↓{fmt(c.rxBytes, 0)} B ↑{fmt(c.txBytes, 0)} B
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs font-bold text-[#686d76]">
+            {clients === null ? 'iwinfo assoclist unavailable.' : 'iwinfo reports no associated station.'}
+          </p>
+        )}
+      </div>
+
+      {Array.isArray(v.wifi.scan) && (
+        <div className="glass-card">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[15px] font-extrabold">🔍 Nearby Access Points</span>
+            <span className="chip">{v.wifi.scan.length} found</span>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {v.wifi.scan.length ? v.wifi.scan.map((a) => (
+              <div className="kv-row" key={a.bssid}>
+                <span>{a.ssid || '(hidden)'} • ch {fmt(a.channel, 0)} • {a.mhz ? `${fmt(a.mhz / 1000, 3)} GHz` : DASH}</span>
+                <span className="font-extrabold tabular-nums">{fmt(a.signal, 0, 'dBm')} • {a.encryption?.enabled === false ? 'open' : 'encrypted'}</span>
+              </div>
+            )) : <p className="text-xs font-bold text-[#686d76]">No results.</p>}
           </div>
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="glass-card flex flex-col gap-2.5"><div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Network Activity</span><span className="text-[17px] font-black text-brandGreen">{series.wifiAct.at(-1)} kB/s</span></div><AreaChart data={series.wifiAct} min={0} max={260} color="#16b864" /></div>
-        <div className="glass-card flex flex-col gap-2.5"><div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Wi-Fi Signal</span><span className="text-[17px] font-black text-brandBlue">{series.wifiSig.at(-1)} dBm</span></div><AreaChart data={series.wifiSig} min={-90} max={-40} color="#32a8ff" /></div>
-        <div className="glass-card md:col-span-2 lg:col-span-1 flex flex-col gap-2.5"><div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Link Speed</span><span className="text-[17px] font-black text-brandPurple">{series.wifiSpd.at(-1)} Mbps</span></div><AreaChart data={series.wifiSpd} min={0} max={450} color="#8b5cf6" /></div>
+        <div className="glass-card flex flex-col gap-2.5">
+          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Traffic (RX)</span><span className="text-[17px] font-black text-brandGreen">{fmtMbps(v.latest.wifiRxBps)}</span></div>
+          <AreaChart data={v.series.wifiRxBps} min={0} max={Math.max(1, v.latest.wifiRxBps || 0) * 2} color="#16b864" />
+        </div>
+        <div className="glass-card flex flex-col gap-2.5">
+          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Wi-Fi Signal</span><span className="text-[17px] font-black text-brandBlue">{dev?.signal === null || dev?.signal === undefined ? DASH : `${dev.signal} dBm`}</span></div>
+          <AreaChart data={v.series.wifiSignal} min={-95} max={-40} color="#32a8ff" />
+        </div>
+        <div className="glass-card md:col-span-2 lg:col-span-1 flex flex-col gap-2.5">
+          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Link Speed</span><span className="text-[17px] font-black text-brandPurple">{fmtKbps(dev?.bitrateKbps)}</span></div>
+          <AreaChart data={v.series.wifiBitrate} min={0} max={Math.max(1, dev?.bitrateKbps || 0) * 1.2} color="#8b5cf6" />
+        </div>
+      </div>
+
+      <div className="glass-card">
+        <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">📻 Radios</span><span className="chip">{radios.length ? `${radios.length} radio${radios.length === 1 ? '' : 's'}` : DASH}</span></div>
+        <div className="flex flex-col gap-2.5">
+          {radios.length ? radios.map((r) => (
+            <div className="kv-row" key={r.name}>
+              <span>{r.name}</span>
+              <span className={`font-extrabold ${r.up ? 'text-brandGreen' : ''}`}>{r.up ? 'up' : 'down'}{r.pending ? ' • pending' : ''}</span>
+            </div>
+          )) : <p className="text-xs font-bold text-[#686d76]">wayne.telemetry reported no radio.</p>}
+        </div>
       </div>
     </div>
   );

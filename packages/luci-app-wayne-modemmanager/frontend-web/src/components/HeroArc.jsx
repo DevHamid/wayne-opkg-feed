@@ -1,13 +1,17 @@
 import React from 'react';
+import { DASH } from '../lib/format';
 
-// #### Explanation: blue dots = signal (left), red dots = battery (right).
+// #### Explanation: blue dots = signal (left), red dots = battery (right). A null
+// reading lights no dots and its tooltip says so.
 export default function HeroArc({ signalPct, batPct, airplane, dark, onSelectCellular, onSelectBattery }) {
   const cx = 200, cy = 198, radii = [174, 152], count = 25;
   const muted = dark ? 'rgba(255,255,255,0.12)' : 'rgba(23,25,28,0.1)';
   const cellColor = '#5cadf7';
   const batColor = '#ea4a5e';
-  const sigRatio = airplane ? 0 : signalPct / 100;
-  const batRatio = batPct / 100;
+  const sig = typeof signalPct === 'number' && Number.isFinite(signalPct) ? signalPct : null;
+  const bat = typeof batPct === 'number' && Number.isFinite(batPct) ? batPct : null;
+  const sigRatio = airplane || sig === null ? 0 : sig / 100;
+  const batRatio = bat === null ? 0 : bat / 100;
 
   const cellDots = [];
   const batDots = [];
@@ -36,12 +40,12 @@ export default function HeroArc({ signalPct, batPct, airplane, dark, onSelectCel
   return (
     <svg className="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 400 220">
       <g className="cursor-pointer hover:opacity-80 transition-opacity" onClick={onSelectCellular}>
-        <title>Cellular Signal: {airplane ? 0 : signalPct}% (Click for Cellular)</title>
+        <title>Cellular Signal: {airplane ? 'airplane mode' : sig === null ? DASH : `${sig}%`} (Click for Cellular)</title>
         {cellDots}
       </g>
       {centerDots}
       <g className="cursor-pointer hover:opacity-80 transition-opacity" onClick={onSelectBattery}>
-        <title>Battery: {batPct}% (Click for Battery)</title>
+        <title>Battery: {bat === null ? DASH : `${bat}%`} (Click for Battery)</title>
         {batDots}
       </g>
     </svg>

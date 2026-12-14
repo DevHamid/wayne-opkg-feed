@@ -6,7 +6,8 @@
         "file": [ "read" ],
         "service": [ "list" ],
         "system": [ "board", "info" ],
-        "iwinfo": [ "info", "scan", "assoclist" ],
+        "iwinfo": [ "devices", "info", "scan", "assoclist" ],
+        "network.interface": [ "dump", "status" ],
         "wayne.telemetry": [ "get_all", "get_usage", "get_bands", "get_power_policy" ],
         "wayne.dashboard": [ "status", "metrics" ],
         "wayne.charge": [ "status" ]

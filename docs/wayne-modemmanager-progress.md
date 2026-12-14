@@ -33,7 +33,7 @@ ModemManager is written in Rust.
 | One menu entry, one permissions file, one package | **Done** |
 | Old `luci-app-wayne-modem` package, its built `.apk` and its CI job removed | **Done** |
 | Automatic checks (menu/permissions, vendored files, page render) | **Done** — all green locally and in CI (run `49260893650`) |
-| Real data on the phone's Dashboard/Wi-Fi/Usage/Storage/System/Thermal screens | **Not yet** — those pages still show sample numbers |
+| Real data on the phone's Dashboard/Wi-Fi/Usage/Storage/System/Thermal screens | **Done in the code** — every screen reads the phone's own data; sample numbers are gone from the shipped screen |
 | Real paths from the phone's kernel wired in | **Done** — read on the phone 2026-12-14; no placeholder left in the Rust helper |
 | Built into an installable `.ipk` / `.apk` by CI | **Not yet** |
 | Installed and tested on the phone | **Not yet** |
@@ -85,10 +85,33 @@ All of this was read from the running phone, not from a datasheet:
 - **Data usage** — vnstat totals when vnstat is installed, otherwise the kernel's
   interface counters with the source named, so no number is invented.
 
+## What each screen now shows
+
+Every screen is fed by the phone, not by sample data. If the phone cannot answer,
+the screen prints a dash (`—`) — never a made-up number.
+
+| Screen | What you see | Where it comes from |
+| --- | --- | --- |
+| Home | battery %, signal, operator, SIM slot, month data used, Wi-Fi month traffic, RAM | one call to the helper (`get_all`) |
+| Status / Usage | today / week / month totals for mobile and Wi-Fi, plus live up/down speed | vnStat, with interface counters for the live speed |
+| Cellular | operator, state, signal bars, every radio band, and the band selector | ModemManager + the helper's band calls |
+| Wi-Fi | SSID, channel, signal, encryption, DHCP address, connected stations, nearby networks | the system's own Wi-Fi library (`iwinfo`) |
+| Battery | %, current, voltage, temperature, health, cycles, charge limit and shutdown policy | the phone's fuel gauge + the helper's policy calls |
+| Storage | free/used space per mount, RAM, swap (zram) | `df` and the system's memory figures |
+| System | hostname, model, firmware version, uptime, load, memory, interfaces | the system's own board/info calls |
+| Thermal | CPU temperature, battery temperature, every readable CPU sensor | the phone's thermal zones |
+
+Charts only draw what was measured: they fill up as samples arrive, and they say
+"collecting samples…" until there are enough points. The rolling window is 60
+samples (about 84 seconds at the 1.4 s poll) and it stops there.
+
+Demo data now lives in one clearly named file that is dropped from the built
+screen, and while it is in use an amber banner says so.
+
 ## Next steps, in order
 
-1. Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the
-   real calls, so the sample numbers disappear (frontend task).
+1. ~~Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the
+   real calls~~ — done in the code (see above); still needs one look on the phone.
 2. Test the charge-limit controls on the hardware while watching current and
    temperature — this is the part that can affect the phone, so it needs the owner
    present and an explicit go-ahead.

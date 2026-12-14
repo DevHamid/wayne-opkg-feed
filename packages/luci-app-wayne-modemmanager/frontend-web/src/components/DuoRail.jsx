@@ -1,4 +1,6 @@
-// #### Explanation: right-side navigation and modem menu.
+// #### Explanation: right-side navigation and modem menu. Every number comes from
+// the live snapshot; a missing reading leaves its indicator empty instead of
+// falling back to a demo value.
 import React, { useState } from 'react';
 import DuoStatusIcon from './DuoStatusIcon';
 
@@ -62,7 +64,8 @@ export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
   );
 }
 
-export default function DuoRail({ clock, state, activePage, onNavigate, hostname }) {
+export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) {
+  const batPct = v?.bat?.pct ?? null;
   return (
     <aside
       className="fixed top-2.5 right-2 bottom-2.5 w-[60px] md:top-4 md:right-4 md:bottom-4 md:w-[82px] z-50 flex flex-col items-center justify-between py-2.5 px-1 md:py-3 md:px-2 rounded-[28px] md:rounded-[36px] bg-white/70 dark:bg-[#16191f]/75 border border-white/95 dark:border-white/15 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(25,28,22,0.16)]"
@@ -77,19 +80,17 @@ export default function DuoRail({ clock, state, activePage, onNavigate, hostname
           className="p-0.5 rounded-full hover:scale-105 active:scale-95 transition"
         >
           <DuoStatusIcon
-            batPct={state.batPct}
-            signalPct={state.signalPct}
-            signalBars={state.signalBars}
-            wifiOn={state.wifiEnabled}
-            wifiStrength={state.wifiStrength}
-            airplane={state.airplane}
-            lowPower={state.lowPower}
-            dark={state.dark}
+            batPct={batPct}
+            signalPct={v?.signal?.pct ?? null}
+            signalBars={v?.signal?.bars ?? null}
+            wifiOn={v?.wifi?.enabled === true}
+            wifiStrength={v?.wifi?.strength ?? 0}
+            airplane={v?.airplane?.requested === true}
             className="w-[42px] h-[42px] md:w-[50px] md:h-[50px]"
           />
         </button>
         <div className="text-[10px] font-extrabold text-[#686d76] dark:text-gray-400 bg-black/[0.055] dark:bg-white/[0.07] px-2 py-0.5 rounded-full tabular-nums">
-          {state.batPct}%
+          {batPct === null ? '—' : `${batPct}%`}
         </div>
       </div>
 

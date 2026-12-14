@@ -1,131 +1,204 @@
-// #### Explanation: data usage. PLACEHOLDER values (needs get_usage).
-import React, { useState } from 'react';
+// #### Explanation: data usage from vnstat through `wayne.telemetry get_usage`,
+// plus live throughput measured from the interface counters. Nothing on this page
+// is a stored constant: totals come from vnstat, rates from Δbytes/Δt.
+import React, { useMemo, useState } from 'react';
 import AreaChart from '../components/AreaChart';
+import { DASH, fmt, fmtBytes, fmtMbps, fmtRate } from '../lib/format';
 
-const DATASETS = {
-  Day: { cellTotal: '1.84 GB', cellDonut: '1.84', cellDl: '1.52 GB', cellUl: '320 MB', wifiTotal: '12.4 GB', wifiBig: '12.4 GB', wifiDl: '10.8 GB', wifiUl: '1.60 GB', wifiFill: '72%', combined: '14.24 GB', peak: 'Peak: 218 Mbps', split: '88% / 12%', labels: ['00h', '04h', '08h', '12h', '16h', '20h'], wifiBars: [1.1, 0.6, 2.1, 3.2, 2.8, 2.6], cellBars: [0.1, 0.1, 0.4, 0.5, 0.4, 0.34] },
-  Week: { cellTotal: '9.62 GB', cellDonut: '9.62', cellDl: '8.14 GB', cellUl: '1.48 GB', wifiTotal: '68.4 GB', wifiBig: '68.4 GB', wifiDl: '59.2 GB', wifiUl: '9.20 GB', wifiFill: '81%', combined: '78.02 GB', peak: 'Peak: 264 Mbps', split: '84% / 16%', labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], wifiBars: [8.2, 9.4, 7.6, 11.2, 10.4, 12.1, 9.5], cellBars: [1.2, 1.4, 1.1, 1.6, 1.5, 1.8, 1.02] },
-  Month: { cellTotal: '18.4 GB', cellDonut: '18.4', cellDl: '14.8 GB', cellUl: '3.60 GB', wifiTotal: '246 GB', wifiBig: '246 GB', wifiDl: '214 GB', wifiUl: '32.0 GB', wifiFill: '90%', combined: '264.4 GB', peak: 'Peak: 312 Mbps', split: '86% / 14%', labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], wifiBars: [54, 62, 68, 62], cellBars: [4.2, 4.9, 5.1, 4.2] },
+const PERIODS = { Day: 'day', Week: 'week', Month: 'month' };
+const sum = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a + b : null);
+// #### Explanation: null when the window holds no real sample — a peak of an empty
+// window is unknown, not zero.
+const maxOf = (arr) => {
+  if (!Array.isArray(arr)) return null;
+  let m = null;
+  for (const x of arr) if (typeof x === 'number') m = m === null ? x : Math.max(m, x);
+  return m;
 };
+const max2 = (a, b) => (a === null ? b : b === null ? a : Math.max(a, b));
 
-export default function UsagePage({ state, series }) {
-  const [period, setPeriod] = useState('Day');
-  const d = DATASETS[period];
-  const maxBar = Math.max(...d.wifiBars.map((w, i) => w + d.cellBars[i]));
-  const slotW = 300 / d.labels.length;
+export default function UsagePage({ v, onPeriod }) {
+  const [period, setPeriod] = useState('Month');
+  const [own, setOwn] = useState(null);
+  const [pending, setPending] = useState(false);
+
+  const data = period === 'Month' ? v.usage : own;
+  const d = data || null;
+
+  const pick = async (p) => {
+    setPeriod(p);
+    if (p === 'Month') return;
+    setPending(true);
+    try {
+      const r = await onPeriod(PERIODS[p]);
+      setOwn(r || null);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const chart = useMemo(() => {
+    const s = d?.series || {};
+    const rx = s.cellular_rx || [];
+    const tx = s.cellular_tx || [];
+    const wrx = s.wifi_rx || [];
+    const wtx = s.wifi_tx || [];
+    const cellMax = max2(maxOf(rx), maxOf(tx));
+    const wifiMax = max2(maxOf(wrx), maxOf(wtx));
+    return { rx, tx, wrx, wtx, cellMax, wifiMax };
+  }, [d]);
+
+  const cell = d?.cellular || null;
+  const wifi = d?.wifi || null;
+  const quota = d?.quota || null;
+  const monthCell = d?.month?.cellular || null;
+  const cellTotal = cell ? sum(cell.rx_bytes, cell.tx_bytes) : null;
+  const wifiTotal = wifi ? sum(wifi.rx_bytes, wifi.tx_bytes) : null;
+  const combined = sum(cellTotal, wifiTotal);
+  const quotaPct = typeof quota?.pct === 'number' ? Math.max(0, Math.min(100, quota.pct)) : null;
+  const cellArc = quotaPct === null ? 0 : (quotaPct / 100) * 289;
+  const wifiArc = quotaPct === null ? 0 : Math.max(0, Math.min(289, cellArc * 0.62));
+
+  const labels = Array.isArray(d?.labels) ? d.labels : [];
+  const slotW = labels.length ? 300 / labels.length : 300;
   const barW = Math.min(26, slotW * 0.56);
+  const barsMax = Math.max(maxOf(chart.wrx), maxOf(chart.rx)) || 1;
+  const cellRxNow = v.latest.cellRxBps;
+  const cellTxNow = v.latest.cellTxBps;
+  const wifiRxNow = v.latest.wifiRxBps;
+  const wifiTxNow = v.latest.wifiTxBps;
+  const cellPeak = maxOf(v.series.cellRxBps);
+  const wifiPeak = maxOf(v.series.wifiRxBps);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-[1.35rem] font-extrabold tracking-tight">Status &amp; Data Usage</h2>
-          <p className="text-[13px] text-[#686d76] dark:text-gray-400 font-medium mt-0.5">Real-time cellular &amp; Wi-Fi throughput, totals, and historical usage (`wayne`)</p>
+          <p className="text-[13px] text-[#686d76] dark:text-gray-400 font-medium mt-0.5">
+            vnStat totals ({d?.source || DASH}) and live interface throughput (Δbytes/Δt)
+          </p>
         </div>
         <div className="inline-flex p-1 rounded-full bg-black/[0.055] dark:bg-white/[0.07] border border-black/[0.08] gap-1">
-          {['Day', 'Week', 'Month'].map((p) => (
-            <button key={p} onClick={() => setPeriod(p)} className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${period === p ? 'bg-brandGreen text-white shadow' : 'text-[#686d76] dark:text-gray-400'}`}>
+          {Object.keys(PERIODS).map((p) => (
+            <button key={p} onClick={() => pick(p)} className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${period === p ? 'bg-brandGreen text-white shadow' : 'text-[#686d76] dark:text-gray-400'}`}>
               {p}
             </button>
           ))}
         </div>
       </div>
 
+      {pending && <p className="px-1 text-xs font-bold text-brandAmber">Reading vnStat…</p>}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-card flex flex-col gap-2.5">
-          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold"><span className="text-brandPink">📡</span> Cellular Real-Time</span><span className="chip !bg-brandPink/15 !text-brandPink">SIM {state.sim} • rmnet_ipa0</span></div>
+          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold"><span className="text-brandPink">📡</span> Cellular Real-Time</span><span className="chip !bg-brandPink/15 !text-brandPink">SIM {fmt(v.cell.simSlot, 0)} • rmnet*</span></div>
           <div className="flex gap-5">
-            <div><div className="text-[11px] font-bold text-[#686d76]">DOWNLOAD</div><div className="text-2xl font-black text-brandPink tabular-nums">{series.usageCellDl.at(-1)} Mbps</div></div>
-            <div><div className="text-[11px] font-bold text-[#686d76]">UPLOAD</div><div className="text-2xl font-black text-brandBlue tabular-nums">{series.usageCellUl.at(-1)} Mbps</div></div>
+            <div><div className="text-[11px] font-bold text-[#686d76]">DOWNLOAD</div><div className="text-2xl font-black text-brandPink tabular-nums">{fmtMbps(cellRxNow)}</div></div>
+            <div><div className="text-[11px] font-bold text-[#686d76]">UPLOAD</div><div className="text-2xl font-black text-brandBlue tabular-nums">{fmtMbps(cellTxNow)}</div></div>
           </div>
-          <AreaChart data={series.usageCellDl} secondData={series.usageCellUl} min={0} max={60} color="#ff3b5c" secondColor="#32a8ff" />
+          <AreaChart data={v.series.cellRxBps} secondData={v.series.cellTxBps} min={0} max={Math.max(cellPeak, 1) * 1.25} color="#ff3b5c" secondColor="#32a8ff" />
+          <div className="text-[11px] font-bold text-[#686d76]">peak in window: {fmtMbps(cellPeak)}</div>
         </div>
 
         <div className="glass-card flex flex-col gap-2.5">
-          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold"><span className="text-brandBlue">📶</span> Wi-Fi Traffic Real-Time</span><span className="chip !bg-brandBlue/15 !text-brandBlue">wlan0 • {state.wifiBand}</span></div>
+          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold"><span className="text-brandBlue">📶</span> Wi-Fi Traffic Real-Time</span><span className="chip !bg-brandBlue/15 !text-brandBlue">{v.wifi.devices?.[0]?.name || DASH} • {v.wifi.devices?.[0]?.band || DASH}</span></div>
           <div className="flex gap-5">
-            <div><div className="text-[11px] font-bold text-[#686d76]">DOWNLOAD</div><div className="text-2xl font-black text-brandGreen tabular-nums">{series.usageWifiDl.at(-1)} Mbps</div></div>
-            <div><div className="text-[11px] font-bold text-[#686d76]">UPLOAD</div><div className="text-2xl font-black text-brandPurple tabular-nums">{series.usageWifiUl.at(-1)} Mbps</div></div>
+            <div><div className="text-[11px] font-bold text-[#686d76]">DOWNLOAD</div><div className="text-2xl font-black text-brandGreen tabular-nums">{fmtMbps(wifiRxNow)}</div></div>
+            <div><div className="text-[11px] font-bold text-[#686d76]">UPLOAD</div><div className="text-2xl font-black text-brandPurple tabular-nums">{fmtMbps(wifiTxNow)}</div></div>
           </div>
-          <AreaChart data={series.usageWifiDl} secondData={series.usageWifiUl} min={0} max={220} color="#16b864" secondColor="#8b5cf6" />
+          <AreaChart data={v.series.wifiRxBps} secondData={v.series.wifiTxBps} min={0} max={Math.max(wifiPeak, 1) * 1.25} color="#16b864" secondColor="#8b5cf6" />
+          <div className="text-[11px] font-bold text-[#686d76]">peak in window: {fmtMbps(wifiPeak)}</div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">📊 Total Cellular ({period})</span><span className="chip !bg-brandPink/15 !text-brandPink">{d.cellTotal}</span></div>
+          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">📊 Total Cellular ({period})</span><span className="chip !bg-brandPink/15 !text-brandPink">{fmtBytes(cellTotal)}</span></div>
           <div className="relative flex items-center justify-center h-[120px]">
             <svg width="116" height="116" viewBox="0 0 120 120">
               <circle cx="60" cy="60" r="46" fill="none" className="stroke-black/[0.06] dark:stroke-white/[0.08]" strokeWidth="14" />
-              <circle cx="60" cy="60" r="46" fill="none" stroke="#ff3b5c" strokeWidth="14" strokeDasharray="210 289" strokeLinecap="round" transform="rotate(-90 60 60)" />
-              <circle cx="60" cy="60" r="31" fill="none" stroke="#32a8ff" strokeWidth="10" strokeDasharray="68 195" strokeLinecap="round" transform="rotate(-90 60 60)" />
+              <circle cx="60" cy="60" r="46" fill="none" stroke="#ff3b5c" strokeWidth="14" strokeDasharray={`${cellArc} 289`} strokeLinecap="round" transform="rotate(-90 60 60)" />
+              <circle cx="60" cy="60" r="31" fill="none" stroke="#32a8ff" strokeWidth="10" strokeDasharray={`${wifiArc} 195`} strokeLinecap="round" transform="rotate(-90 60 60)" />
             </svg>
-            <div className="absolute text-center"><div className="text-xl font-black">{d.cellDonut}</div><div className="text-[11px] font-bold text-[#686d76]">GB Total</div></div>
+            <div className="absolute text-center"><div className="text-xl font-black">{fmtBytes(cellTotal, 2)}</div><div className="text-[11px] font-bold text-[#686d76]">{quota?.monthly_gb === undefined || quota?.monthly_gb === null ? DASH : `of ${fmt(quota.monthly_gb, 0)} GB cap`}</div></div>
           </div>
           <div className="flex flex-col gap-2 mt-2">
-            <div className="kv-row"><span>↓ Total Download</span><span className="font-extrabold text-brandPink">{d.cellDl}</span></div>
-            <div className="kv-row"><span>↑ Total Upload</span><span className="font-extrabold text-brandBlue">{d.cellUl}</span></div>
+            <div className="kv-row"><span>↓ Total Download</span><span className="font-extrabold text-brandPink">{fmtBytes(cell?.rx_bytes)}</span></div>
+            <div className="kv-row"><span>↑ Total Upload</span><span className="font-extrabold text-brandBlue">{fmtBytes(cell?.tx_bytes)}</span></div>
+            <div className="kv-row"><span>Quota source</span><span className="font-extrabold">{quota?.source || DASH}</span></div>
           </div>
         </div>
 
         <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🌐 Total Wi-Fi ({period})</span><span className="chip !bg-brandBlue/15 !text-brandBlue">{d.wifiTotal}</span></div>
+          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🌐 Total Wi-Fi ({period})</span><span className="chip !bg-brandBlue/15 !text-brandBlue">{fmtBytes(wifiTotal)}</span></div>
           <div className="flex items-center justify-around gap-3 h-[116px]">
             <div className="w-[78px] h-[108px] rounded-t-[14px] rounded-b-[22px] border-2 border-black/10 dark:border-white/10 bg-black/[0.055] overflow-hidden flex items-end">
-              <div className="w-full bg-gradient-to-b from-brandBlue/80 to-brandGreen/85 rounded-t-lg rounded-b-[18px] transition-all duration-500" style={{ height: d.wifiFill }} />
+              <div className="w-full bg-gradient-to-b from-brandBlue/80 to-brandGreen/85 rounded-t-lg rounded-b-[18px] transition-all duration-500" style={{ height: `${wifiTotal === null ? 0 : Math.max(2, Math.min(100, (wifiTotal / (Math.max(cellTotal || 0, wifiTotal) || 1)) * 100))}%` }} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <div className="text-[1.7rem] font-black">{d.wifiBig}</div>
-              <div className="text-xs font-bold text-[#686d76]">{d.peak}</div>
-              <span className="chip !bg-brandGreen/15 !text-brandGreen w-fit">Zero Packet Loss</span>
+              <div className="text-[1.7rem] font-black">{fmtBytes(wifiTotal, 2)}</div>
+              <div className="text-xs font-bold text-[#686d76]">interfaces: {Array.isArray(wifi?.interfaces) && wifi.interfaces.length ? wifi.interfaces.join(', ') : DASH}</div>
+              <span className="chip !bg-brandGreen/15 !text-brandGreen w-fit">peak {fmtMbps(wifiPeak)}</span>
             </div>
           </div>
           <div className="flex flex-col gap-2 mt-2">
-            <div className="kv-row"><span>↓ Wi-Fi Download</span><span className="font-extrabold text-brandGreen">{d.wifiDl}</span></div>
-            <div className="kv-row"><span>↑ Wi-Fi Upload</span><span className="font-extrabold text-brandPurple">{d.wifiUl}</span></div>
+            <div className="kv-row"><span>↓ Wi-Fi Download</span><span className="font-extrabold text-brandGreen">{fmtBytes(wifi?.rx_bytes)}</span></div>
+            <div className="kv-row"><span>↑ Wi-Fi Upload</span><span className="font-extrabold text-brandPurple">{fmtBytes(wifi?.tx_bytes)}</span></div>
           </div>
         </div>
 
         <div className="glass-card md:col-span-2 lg:col-span-1 flex flex-col gap-2">
-          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold">📅 {period}ly Breakdown</span><span className="chip !bg-brandGreen/15 !text-brandGreen">{d.combined}</span></div>
-          <p className="text-xs text-[#686d76] font-semibold">Wi-Fi (Blue) vs Cellular (Pink)</p>
-          <svg viewBox="0 0 320 150" className="w-full h-[150px]">
-            <line x1="10" y1="126" x2="310" y2="126" stroke="var(--glass-stroke)" strokeWidth="1" />
-            {d.labels.map((lbl, idx) => {
-              const cx = 10 + idx * slotW + slotW / 2;
-              const wH = (d.wifiBars[idx] / maxBar) * 102;
-              const cH = (d.cellBars[idx] / maxBar) * 102;
-              const wY = 124 - wH;
-              const cY = Math.max(4, wY - cH - 2);
-              return (
-                <g key={lbl}>
-                  <rect x={cx - barW / 2} y={wY} width={barW} height={wH} rx="5" fill="#32a8ff" />
-                  <rect x={cx - barW / 2} y={cY} width={barW} height={Math.max(3, cH)} rx="4" fill="#ff3b5c" />
-                  <text x={cx} y="142" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" opacity="0.6">{lbl}</text>
-                </g>
-              );
-            })}
-          </svg>
-          <div className="kv-row"><span>SIM 1 / SIM 2 Split</span><span className="font-extrabold">{d.split}</span></div>
+          <div className="flex items-center justify-between"><span className="text-[15px] font-extrabold">📅 {period}ly Breakdown</span><span className="chip !bg-brandGreen/15 !text-brandGreen">{fmtBytes(combined)}</span></div>
+          <p className="text-xs text-[#686d76] font-semibold">Wi-Fi (Blue) vs Cellular (Pink) — vnStat buckets</p>
+          {labels.length ? (
+            <svg viewBox="0 0 320 150" className="w-full h-[150px]">
+              <line x1="10" y1="126" x2="310" y2="126" stroke="var(--glass-stroke)" strokeWidth="1" />
+              {labels.map((lbl, idx) => {
+                const cx = 10 + idx * slotW + slotW / 2;
+                const wv = sum(chart.wrx[idx], chart.wtx[idx]);
+                const cv = sum(chart.rx[idx], chart.tx[idx]);
+                const wH = wv === null ? 0 : (wv / barsMax) * 102;
+                const cH = cv === null ? 0 : (cv / barsMax) * 102;
+                const wY = 124 - wH;
+                const cY = Math.max(4, wY - cH - 2);
+                return (
+                  <g key={`${lbl}-${idx}`}>
+                    <rect x={cx - barW / 2} y={wY} width={barW} height={Math.max(0, wH)} rx="5" fill="#32a8ff" />
+                    <rect x={cx - barW / 2} y={cY} width={barW} height={Math.max(0, cH)} rx="4" fill="#ff3b5c" />
+                    <text x={cx} y="142" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" opacity="0.6">{lbl}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          ) : (
+            <p className="text-xs font-bold text-[#686d76] py-8 text-center">vnStat has no buckets for this period yet.</p>
+          )}
+          <div className="kv-row"><span>This month (cellular)</span><span className="font-extrabold">{fmtBytes(sum(monthCell?.rx_bytes, monthCell?.tx_bytes))}</span></div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">📦 More • Top Traffic Consumers</span><span className="chip">vnStat / nl80211</span></div>
+          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🧾 Interface Counters (since boot)</span><span className="chip !bg-brandGreen/15 !text-brandGreen">{v.ifaces.length ? 'live' : DASH}</span></div>
           <div className="flex flex-col gap-2.5">
-            <div className="partition-item"><div className="flex justify-between font-extrabold text-sm"><span>Video &amp; Streaming</span><span className="chip !bg-brandBlue/15 !text-brandBlue">6.9 GB</span></div><div className="w-full h-2.5 rounded-full bg-black/5 overflow-hidden flex"><div className="h-full bg-brandBlue" style={{ width: '74%' }} /><div className="h-full bg-brandPink" style={{ width: '12%' }} /></div><div className="flex gap-3 text-xs font-semibold text-[#686d76]"><span>Wi-Fi: 6.1 GB</span><span>Cellular: 820 MB</span></div></div>
-            <div className="partition-item"><div className="flex justify-between font-extrabold text-sm"><span>Hotspot / LAN Clients</span><span className="chip !bg-brandGreen/15 !text-brandGreen">4.1 GB</span></div><div className="w-full h-2.5 rounded-full bg-black/5 overflow-hidden flex"><div className="h-full bg-brandGreen" style={{ width: '58%' }} /><div className="h-full bg-brandPink" style={{ width: '18%' }} /></div><div className="flex gap-3 text-xs font-semibold text-[#686d76]"><span>3 Connected Devices</span><span>Peak 64 Mbps</span></div></div>
+            {v.ifaces.length ? v.ifaces.map((i) => (
+              <div className="kv-row" key={i.name}>
+                <span>`{i.name}` ({i.class})</span>
+                <span className="font-extrabold tabular-nums">{fmtBytes(i.rx_bytes)} ↓ / {fmtBytes(i.tx_bytes)} ↑</span>
+              </div>
+            )) : <div className="kv-row"><span>interfaces</span><span className="font-extrabold">{DASH}</span></div>}
           </div>
         </div>
 
         <div className="glass-card">
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🧾 More • Interface Counters &amp; Sockets</span><span className="chip !bg-brandGreen/15 !text-brandGreen">Active</span></div>
+          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold">🔗 Flows &amp; Session</span><span className="chip !bg-brandBlue/15 !text-brandBlue">{v.cell.data === null ? DASH : v.cell.data ? 'Data up' : 'No data'}</span></div>
           <div className="flex flex-col gap-2.5">
-            <div className="kv-row"><span>`rmnet_ipa0` Rx / Tx</span><span className="font-extrabold">1,482,910 / 412,330 pkts</span></div>
-            <div className="kv-row"><span>`wlan0` Rx / Tx</span><span className="font-extrabold">9,840,120 / 2,115,400 pkts</span></div>
-            <div className="kv-row"><span>Active Conntrack Flows</span><span className="font-extrabold tabular-nums">{state.conntrackActive} TCP/UDP</span></div>
-            <div className="kv-row"><span>Monthly Cycle Reset</span><span className="font-extrabold">18 Days Left (30 GB Cap)</span></div>
+            <div className="kv-row"><span>Active Conntrack Flows</span><span className="font-extrabold tabular-nums">{fmt(v.traffic.conntrack, 0)}</span></div>
+            <div className="kv-row"><span>Cellular state</span><span className="font-extrabold">{v.cell.state || DASH}</span></div>
+            <div className="kv-row"><span>Operator</span><span className="font-extrabold">{v.cell.operator || DASH}</span></div>
+            <div className="kv-row"><span>APN (uci wayne_dash)</span><span className="font-extrabold">{v.apn || DASH}</span></div>
+            <div className="kv-row"><span>Download now</span><span className="font-extrabold tabular-nums">{fmtRate(cellRxNow)} / {fmtRate(wifiRxNow)}</span></div>
           </div>
         </div>
       </div>

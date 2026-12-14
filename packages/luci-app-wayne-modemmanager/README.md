@@ -137,11 +137,45 @@ Dashboard, Modem & bearer, Radio).
 - `switch_sim` requires `confirmation="confirm-sim-switch"`, `set_airplane`
   requires `confirmation="confirm-airplane"`, and both read their result back
   before reporting success.
-- The Dashboard tab still mixes sample series; wiring it to `get_all`/`get_usage`
-  is the frontend task. The **Modem & bearer** and **Radio** tabs are the existing,
-  working pages moved into this package.
+- The Dashboard tab reads only real data now (see §8): one 1.4 s poll of
+  `wayne.telemetry.get_all` plus the slower `system.info` / `iwinfo` / netifd
+  calls, with the rolling window kept client-side. The **Modem & bearer** and
+  **Radio** tabs are the existing, working pages moved into this package.
 - The Rust backend and the UI build are compile-tested (`./build-all.sh` exits 0,
   `aarch64` static binary + `app.js` land in `files/`). The backend's device reads
   were captured from the running phone, but the built binary has not yet been
   executed on the device, and the charge-inhibit / SIM-switch / airplane writes
   have deliberately not been exercised.
+
+## 8. Frontend data contract
+#### Explanation
+Every screen is a pure function of one `buildView()` snapshot
+(`frontend-web/src/lib/view.js`); pages never see raw JSON and never see a default.
+
+| Screen | Source |
+| --- | --- |
+| Home | `get_all` (battery, signal, SIM, wifi, month totals), `uci get wayne_dash.global.apn` |
+| Status / Usage | `get_usage {period}` (vnStat buckets) + counter deltas of `get_all.ifaces` |
+| Cellular | `get_all.cellular` (ModemManager), `get_bands`, writes via `set_allowed_bands` |
+| Wi-Fi | `iwinfo devices/info/assoclist/scan`, `network.interface dump`, `get_all.wifi.radios` |
+| Battery | `get_all` battery/usb/charge objects, `get_power_policy`, writes via `set_power_policy` |
+| Storage | `get_all.storage` (`df -Pk`) + `system.info` memory/swap |
+| System | `system.board` + `system.info` + `get_all.ifaces`/conntrack |
+| Thermal | `get_all.thermal` (CPU zones picked by type name, battery by its own sensor) |
+
+Rules the code enforces:
+
+- A value the backend could not read is `null`; `fmt*()` in `lib/format.js`
+  render it as `—`. There is no fallback number, no jitter, no seeded array.
+- Charts plot the samples that arrived. Under two real samples the chart prints
+  "collecting samples…" instead of drawing a line.
+- `src/api/dev-fixtures.js` is the only place with demo values. It is imported
+  dynamically behind `import.meta.env.DEV`, so the shipped `app.js` contains no
+  fixture data (verify: `grep -c "wayne_5G\|2818" files/www/luci-static/resources/wayne-dash/app.js`
+  must print `0`). When the fixture is attached the UI shows an amber banner
+  saying every reading is demo data.
+- One timer owns the poll (`App.jsx`); the window is capped at 60 samples so the
+  page cannot grow without bound.
+- ETA to empty is `charge_counter_mah / |current_ma|`; the percentage slope is
+  only a fallback because capacity moves in 1 % steps.
+

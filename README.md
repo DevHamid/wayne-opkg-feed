@@ -128,6 +128,14 @@ Two findings worth knowing: `usb/online` reads `0` while charging (presence is
 the peak of the zones whose `type` starts with `cpu`/`cpuss`. Unreadable nodes
 return `null`; refused writes return `{"ok":false,"error":"..."}`.
 
+The React dashboard consumes that contract directly: one 1.4 s `get_all` poll plus
+the slower `system.info`, `iwinfo`, `network.interface dump` and `uci get` reads,
+with a 60-sample rolling window kept in the browser. No page holds a default
+value — `null` renders as `—`, and the demo fixture in
+`frontend-web/src/api/dev-fixtures.js` is dropped from the shipped bundle
+(`import.meta.env.DEV`). The per-screen source table and the rules are in
+[§8 of the package README](packages/luci-app-wayne-modemmanager/README.md).
+
 Build (needs Node + Rust; see the package README for pinned versions):
 
 ```sh

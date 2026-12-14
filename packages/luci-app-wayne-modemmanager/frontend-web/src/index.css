@@ -21,4 +21,8 @@
 /* #### Explanation: shared classes used by every page. */
 @utility glass-card { @apply min-w-0 rounded-[28px] border border-white/90 bg-white/75 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#181b22]/70; }
 @utility chip { @apply rounded-full bg-black/[0.055] px-2.5 py-1 text-[11px] font-extrabold dark:bg-white/[0.08]; }
+/* #### Explanation: key/value rows and partition rows are used by every page; they
+   had no rule before, so they rendered as unstyled inline text. */
+@utility kv-row { @apply flex items-center justify-between gap-2 text-[13px] font-semibold text-[#4b5058] dark:text-gray-300; }
+@utility partition-item { @apply flex flex-col gap-1.5 rounded-[16px] bg-black/[0.04] dark:bg-white/[0.05] p-2.5; }
 @utility no-scrollbar { scrollbar-width: none; }
