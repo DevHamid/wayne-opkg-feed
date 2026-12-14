@@ -163,6 +163,13 @@ jobs:
       - name: Gate — page JS parses
         run: node --check feed/packages/${PKG}/files/www/luci-static/resources/view/wayne-modem/modem.js
 
+      - name: Gate — page renders with modem present and absent
+        # Stub-LuCI harness: asserts every field/notice/button/section is present
+        # and that a full payload, an absent modem and a stale radio cache all
+        # render without a JS exception. Catches dropped cards the eye of a diff
+        # review misses (the charge-policy card was lost this way).
+        run: node feed/tools/page-sim.js
+
       - name: Commit .ipk (triggers index.yml regen)
         working-directory: feed
         run: |

@@ -342,6 +342,9 @@ return view.extend({
 
 		/* ---- radio read-out (read-only half of the old Wayne Radio page) ---- */
 		var fresh = freshEnough(r, 180), cell = fresh ? r.serving || {} : {}, generic = modem.modem ? (modem.modem.generic || {}) : {}, reg = modem.modem ? (modem.modem['3gpp'] || {}) : {};
+		// The overview's LTE radio-conditions card keeps showing these three; they
+		// come from the same cached serving cell the Cell & RF table renders.
+		this.set('pci', shown(cell.pci)); this.set('earfcn', shown(cell.earfcn)); this.set('cell', shown(cell.cell_id));
 		var lte = (r.signal || {}).lte || {}, sq = r.signal_quality || {}, sim = r.sim || {}, slots = sim.slots || [];
 		var rows = [
 			row(_('State / operator'), shown(r.state || generic.state) + ' / ' + shown(r.operator || reg['operator-name']) + ' (' + shown(r.operator_code || reg['operator-code']) + ')'),
@@ -472,7 +475,14 @@ return view.extend({
 					card(_('Quick actions'), [E('div', { 'class': 'ns-actions' }, [this.button('data', _('Mobile data')), this.button('wifi', _('Wi-Fi')), this.button('airplane', _('Airplane mode')), this.button('bluetooth', _('Bluetooth')), this.button('flashlight', _('Back flashlight')), this.button('flashlight_front', _('Front flashlight'))]), this.notice])
 				])
 			]),
-			E('div', { 'class': 'ns-bottom' }, [card(_('Mobile data throughput'), [this.trafficChart.node, E('p', { 'class': 'ns-muted' }, _('Interface-counter deltas, not a speed test. History exists only while this page is open.'))]), card(_('LTE signal history'), [this.signalChart.node, E('p', { 'class': 'ns-muted' }, _('Missing readings and sampling gaps are not interpolated.'))])])
+			E('div', { 'class': 'ns-bottom' }, [card(_('Mobile data throughput'), [this.trafficChart.node, E('p', { 'class': 'ns-muted' }, _('Interface-counter deltas, not a speed test. History exists only while this page is open.'))]), card(_('LTE signal history'), [this.signalChart.node, E('p', { 'class': 'ns-muted' }, _('Missing readings and sampling gaps are not interpolated.'))])]),
+			E('div', { 'class': 'ns-bottom' }, [
+				card(_('Battery charge policy'), [this.chargeState,
+					E('div', { 'class': 'ns-form-row' }, [E('label', { 'class': 'ns-checkbox', for: 'ns-charge-enabled' }, [this.chargeEnabled, _('Enable charge limit')]), E('label', { for: 'ns-charge-limit' }, _('Stop at (%)')), this.chargeLimit, this.chargeButton]),
+					E('p', { 'class': 'ns-muted' }, _('Charge-current inhibition only, not battery bypass. The battery remains connected and can supplement USB under load.')), this.chargeNotice]),
+				card(_('System resources'), [this.field('cores', _('Online cores')), this.field('memory', _('Memory used')), this.memoryMeter, this.field('storage', _('Storage used')), this.storageMeter,
+					E('div', { 'class': 'ns-power-actions' }, [this.button('restart', _('Restart')), this.button('poweroff', _('Power off'))])])
+			])
 		]);
 		this.sectionBodies.connection = E('div', { 'class': 'ns-section', 'data-section': 'connection' }, [
 			E('div', { 'class': 'ns-stage' }, [

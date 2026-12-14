@@ -27,13 +27,17 @@ Pushed commit: `596295f80ab29e2bdab9fe2a2c37bb66df04b87a`
 | apk payload installs | `apk.static --root /tmp/instroot --allow-untrusted --no-network extract` → all 5 files with correct paths, `0644`; archive records `root:root` |
 | apk signature + index | `apk.static --keys-dir apk/25.12/keys verify <4 pkgs> packages.adb` → all OK |
 | apk reproducibility | two `mkpkg` runs of the same payload → identical SHA-256 |
+| apk payload == source | `apk extract` → 5 files at the right paths, `modem.js` byte-identical to `packages/luci-app-wayne-modem/files/` |
+| opkg lane | `set-ipk-depends.py` → control record `Depends: libc, luci-base`; `make-index.py` regenerates `Packages`/`Packages.gz`; the ROM's own `package_fields()` parser + SHA256 check accepts it |
+| page renders (offline) | stub-LuCI harness `tools/page-sim.js`: full payload writes all 29 fields, all 8 quick-action buttons + charge policy + notices + 11-table-row Cell & RF + 4 sections present, absent-modem payload shows the banner — no JS exception in any case |
+| two real bugs caught by that harness | charge-policy/system-resources card was dropped in the restructure (update() threw, blanked the page) and the overview's PCI/EARFCN/Cell-ID fields stopped being set |
 | CI | run 49216139496 **"Verify self-hosted 25.12 APK feed" completed success** at `596295f8` |
 | Feed lane index | `python3 make-index.py` unchanged for the ipk lane until CI commits the `.ipk` (index.yml regenerates `Packages`/`Packages.gz` then) |
 | Device (read-only probe) | page files, `wayne.dashboard`/`wayne.charge` ubus objects and all `/usr/lib/wayne` helpers present on the running ROM; no `luci-app-*` opkg records (overlay-installed) |
 
 ## NOT verified (state this, do not claim it)
 
-* **No `.ipk` exists yet** — it is produced by CI run 49216139576 ("Build Wayne Modem page package (SDK + apk)"), in progress at the time of writing. Until it completes and lands in `aarch64_generic/`, the opkg lane has no artifact and `assemble-2410.py` cannot resolve `luci-app-wayne-modem`.
+* **The SDK build of the `.ipk` is still unproven.** Three CI attempts ran; the first exposed that the 24.10.4 SDK cannot compile the `luci-base` dependency chain (three GitHub sources no longer reproduce their recorded hashes — "Wrong hash, probably caused by .gitattributes"), the second calibrated the install recipe cwd, and the third (run 49218591406) was still running. Until a build job completes, the published `.ipk` does not exist in `aarch64_generic/`, `assemble-2410.py` cannot resolve the package, and the opkg lane is source-only. Also note the `.apk` in the repo was repacked from an equivalent payload, not from the SDK `.ipk` itself — CI asserts byte-identity of that conversion.
 * **The `.apk` was built from a payload identical to the SDK install tree, but not from the SDK `.ipk` itself.** The CI job asserts the two are byte-identical; until that run passes, treat the apk as unproven against the SDK output.
 * **No device install, no page render, no hardware behaviour.** Nothing was installed on the phone, the phone was only read-probed. "Renders with modem absent" is a code-level guarantee (all payloads wrapped in `safe()`, explicit absent banner) — **not** an observed render.
 * The SDK `$(PKG_BUILD_DIR)/files` staging in the Makefile install recipe follows the documented OpenWrt convention; if the SDK disagrees, the CI run fails and must be fixed, not hand-waved.
