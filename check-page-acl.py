@@ -50,7 +50,10 @@ WRITE_HELPERS = {'/usr/lib/wayne/wayne-modem-ctl.sh',
 KNOWN_UBUS = {
     'read': {'file': {'read'}, 'service': {'list'},
              'system': {'board', 'info'},
-             'iwinfo': {'info', 'scan', 'assoclist'},
+             # devices enumerates wlan0 for the Wi-Fi screen; dump/status give the
+             # live IPv4 + uptime that the Wi-Fi and Cellular cards print.
+             'iwinfo': {'devices', 'info', 'scan', 'assoclist'},
+             'network.interface': {'dump', 'status'},
              'wayne.telemetry': {'get_all', 'get_usage', 'get_bands', 'get_power_policy'},
              'wayne.dashboard': {'status', 'metrics'},
              'wayne.charge': {'status'}},
