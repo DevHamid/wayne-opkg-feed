@@ -101,7 +101,7 @@ asserting it is byte-identical to the signed `.apk` in `apk/25.12/noarch/`.
 
 | Lane | Artifact | Version | Feed path |
 | --- | --- | --- | --- |
-| opkg (24.10) | `luci-app-wayne-modem_1.0.0-1_all.ipk` | `1.0.0-1` (SDK) | `aarch64_generic/` |
+| opkg (24.10) | `luci-app-wayne-modem_1.0.0-r1_all.ipk` | `1.0.0-r1` (SDK emits the "-rN" form from PKG_RELEASE:=1) | `aarch64_generic/` |
 | apk (25.12) | `luci-app-wayne-modem-1.0.0-r1.apk` | `1.0.0-r1` (noarch) | `apk/25.12/noarch/packages.adb` |
 
 Menu route: `admin/modem/wayne-modem`, view `wayne-modem/modem`, ACL object

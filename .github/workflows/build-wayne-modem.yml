@@ -31,9 +31,10 @@ env:
   SDK_FILE: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
   PKG_DIR: aarch64_generic
   PKG: luci-app-wayne-modem
-  # The SDK emits Version 1.0.0-1 (PKG_RELEASE:=1); apk requires the "-rN"
-  # release form, so the noarch APK is 1.0.0-r1. Both are pinned deliberately.
-  IPK_VERSION: 1.0.0-1
+  # PKG_RELEASE:=1 => the SDK emits Version 1.0.0-r1 and
+  # luci-app-wayne-modem_1.0.0-r1_all.ipk (OpenWrt's "-rN" release form), which
+  # is exactly the version apk-tools accepts, so both lanes ship 1.0.0-r1.
+  IPK_VERSION: 1.0.0-r1
   APK_VERSION: 1.0.0-r1
   APK_FILE: luci-app-wayne-modem-1.0.0-r1.apk
 

@@ -17,10 +17,11 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-wayne-modem
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
-# Numeric PKG_RELEASE => the SDK emits Version 1.0.0-1 and
-# luci-app-wayne-modem_1.0.0-1_all.ipk. The noarch APK lane uses apk's "-rN"
-# release form (1.0.0-r1); apk-tools rejects "-1". Both versions are pinned in
+# Numeric PKG_RELEASE => the SDK emits Version 1.0.0-r1 (OpenWrt's "-rN" release
+# form) and luci-app-wayne-modem_1.0.0-r1_all.ipk. apk-tools accepts that exact
+# version, so the noarch APK lane ships the same 1.0.0-r1. Pinned in
 # .github/workflows/build-wayne-modem.yml and docs/evidence/modem-page-route.md.
+# Do NOT set PKG_RELEASE:=r1: that produces the doubled "1.0.0-rr1".
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=wayne
 
