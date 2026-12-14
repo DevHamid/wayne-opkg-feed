@@ -49,6 +49,23 @@
         "luci-base"
       ],
       "mirrored_sha256": "2007427a151b4f21ded05c4eaa1f6cc7dd501f8563a2250aacda9b249e31762e"
+    },
+    {
+      "pkg": "luci-app-wayne-modem",
+      "version": "1.0.0-r1",
+      "file": "luci-app-wayne-modem-1.0.0-r1.apk",
+      "size": 20655,
+      "sha256": "7236da0a797be015f4a30a42f9b7b59dbc7bb952ec1c53dff573bd2edfe1af76",
+      "arch": "noarch",
+      "source": "wayne",
+      "ref": "DevHamid/wayne-opkg-feed",
+      "upstream_url": "https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/aarch64_generic/luci-app-wayne-modem_1.0.0-r1_all.ipk",
+      "depends": [
+        "libc",
+        "luci-base"
+      ],
+      "mirrored_sha256": "7236da0a797be015f4a30a42f9b7b59dbc7bb952ec1c53dff573bd2edfe1af76",
+      "note": "Payload repacked from the SDK-built .ipk by make-wayne-modem-apk.py; ci(build-wayne-modem.yml) rebuilds it from the same source and asserts the digest."
     }
   ]
 }

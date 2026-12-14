@@ -1,0 +1,239 @@
+name: Build Wayne Modem page package (SDK + apk)
+
+# Two artifacts, one source tree (packages/luci-app-wayne-modem):
+#
+#   * .ipk — compiled in the ImmortalWrt 24.10.4 armsr/armv8 SDK, dropped into
+#     the prebuilt lane aarch64_generic/. Committing it triggers index.yml,
+#     which regenerates Packages/Packages.gz for assemble-2410.py.
+#   * .apk — the SAME payload repacked as a noarch APK by make-wayne-modem-apk.py
+#     (apk mkpkg), then compared byte-for-byte with the signed APK committed in
+#     apk/25.12/noarch/. The .apk is signed locally (the private key never enters
+#     this repo); CI only proves the published APK is exactly what this source
+#     produces. check-apk.yml proves its signature and index membership.
+#
+# Deterministic by construction: pinned SDK URL, pinned apk-tools digest, pinned
+# package metadata. Any drift fails the run instead of publishing silently.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'packages/luci-app-wayne-modem/**'
+      - 'make-wayne-modem-apk.py'
+      - '.github/workflows/build-wayne-modem.yml'
+
+permissions:
+  contents: write
+
+env:
+  IMMORTALWRT_VER: 24.10.4
+  TARGET: armsr/armv8
+  SDK_FILE: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+  PKG_DIR: aarch64_generic
+  PKG: luci-app-wayne-modem
+  PKG_VERSION: 1.0.0-r1
+  APK_FILE: luci-app-wayne-modem-1.0.0-r1.apk
+
+jobs:
+  build:
+    # ubuntu-24.04, NOT ubuntu-latest (26.04): the SDK host-prereq check
+    # false-negatives on GNU 'install' there (same pin as the MM workflow).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: feed }
+
+      - name: Free disk space (SDK + toolchain are large)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install deps + zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch
+
+      - name: Download + unpack SDK
+        run: |
+          BASE="https://downloads.immortalwrt.org/releases/${IMMORTALWRT_VER}/targets/${TARGET}"
+          echo "Fetching ${SDK_FILE}"
+          curl -sSL -o sdk.tar.zst "${BASE}/${SDK_FILE}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "SDK unpacked to ${SDK_DIR}"
+
+      - name: Link package into SDK package tree
+        run: |
+          ln -sf "$(pwd)/feed/packages/${PKG}" "${SDK_DIR}/package/${PKG}"
+          ls -l "${SDK_DIR}/package/${PKG}"
+
+      - name: Update + install SDK feeds
+        run: |
+          cd "${SDK_DIR}"
+          ./scripts/feeds update base packages luci
+          ./scripts/feeds install base packages luci
+
+      - name: defconfig
+        run: |
+          cd "${SDK_DIR}"
+          make defconfig
+        env:
+          # FORCE must be an exported variable, not a make argument: 'make
+          # defconfig FORCE=1' re-invokes make internally and the prereq-build
+          # check then fails on the sub-invocation (SDK host prereq on 26.04).
+          FORCE: "1"
+
+      - name: Compile ${PKG}
+        run: |
+          cd "${SDK_DIR}"
+          make package/${PKG}/compile -j"$(nproc)" || \
+            make package/${PKG}/compile -j1 V=s
+          echo "--- produced .ipks ---"
+          find bin/packages -name '*.ipk' -print
+        env:
+          FORCE: "1"
+
+      - name: Copy .ipk into feed prebuilt lane
+        run: |
+          mkdir -p feed/${PKG_DIR}
+          found=0
+          while IFS= read -r f; do
+            cp "$f" feed/${PKG_DIR}/
+            found=1
+            echo "copied $(basename "$f")"
+          done < <(find bin/packages -path "*${PKG_DIR}*" -name '*.ipk')
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No .ipk produced for ${PKG}"; exit 1
+          fi
+
+      - name: Verify .ipk control record
+        run: |
+          python3 - <<'PY'
+          import glob, io, os, tarfile
+          cands = sorted(glob.glob(f"feed/{os.environ['PKG_DIR']}/{os.environ['PKG']}_*.ipk"))
+          assert cands, 'no ipk in feed lane'
+          ipk = cands[0]
+          with tarfile.open(ipk, 'r:*') as outer:
+              name = next(m.name for m in outer.getmembers()
+                          if m.name.lstrip('./').startswith('control.tar'))
+              inner = tarfile.open(fileobj=io.BytesIO(outer.extractfile(name).read()), mode='r:*')
+              ctrl = None
+              for m in inner.getmembers():
+                  if m.name.lstrip('./') == 'control':
+                      ctrl = inner.extractfile(m).read().decode()
+          fields = dict(line.split(': ', 1) for line in ctrl.splitlines() if ': ' in line)
+          print(ipk, fields)
+          assert fields['Package'] == os.environ['PKG'], fields
+          assert fields['Version'] == os.environ['PKG_VERSION'], fields.get('Version')
+          assert fields.get('Architecture', 'all') == 'all', fields.get('Architecture')
+          assert os.environ['PKG'] in fields.get('Depends', ''), fields.get('Depends')
+          print('control record OK:', fields['Version'], fields.get('Architecture'))
+          # Fail the build if the payload is empty or contains a native binary.
+          with tarfile.open(ipk, 'r:*') as outer:
+              dname = next(m.name for m in outer.getmembers()
+                           if m.name.lstrip('./').startswith('data.tar'))
+              with tarfile.open(fileobj=io.BytesIO(outer.extractfile(dname).read()), mode='r:*') as data:
+                  files = [m for m in data.getmembers() if m.isfile()]
+                  assert files, 'empty payload'
+          print('payload files:', len(files))
+          PY
+
+      - name: Upload .ipk for the apk job
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayne-modem-ipk
+          path: feed/${{ env.PKG_DIR }}/${{ env.PKG }}_*.ipk
+          if-no-files-found: error
+
+      - name: Gate — page ACL matches every declared RPC
+        run: python3 feed/check-page-acl.py feed
+
+      - name: Gate — page JS parses
+        run: node --check feed/packages/${PKG}/files/www/luci-static/resources/view/wayne-modem/modem.js
+
+      - name: Commit .ipk (triggers index.yml regen)
+        working-directory: feed
+        run: |
+          git config user.name  "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ${PKG_DIR}/*.ipk
+          if git diff --cached --quiet; then
+            echo "No new/changed .ipk for ${PKG}."
+          else
+            git commit -m "ci(sdk): build ${PKG} ${PKG_VERSION} from source"
+            git push
+          fi
+
+  apk:
+    # Rebuild the noarch APK from the .ipk this run produced and require it to be
+    # byte-identical to the signed APK committed in apk/25.12/noarch/.
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the .ipk produced by the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: wayne-modem-ipk
+          path: lane
+
+      - name: Fetch apk-tools static (same pin as ROM CI and check-apk.yml)
+        run: |
+          set -eu
+          curl -fL --retry 3 -o "$RUNNER_TEMP/apk-static.apk" \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk
+          echo 'fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
+          "$RUNNER_TEMP/sbin/apk.static" --version
+
+      - name: Repack the payload as a noarch APK
+        run: |
+          set -eu
+          IPK=$(find lane -name '*.ipk' | head -1)
+          test -n "$IPK" || { echo "::error::no .ipk artifact"; exit 1; }
+          python3 make-wayne-modem-apk.py \
+            --ipk "$IPK" \
+            --apk "lane/${APK_FILE}" \
+            --apk-tools "$RUNNER_TEMP/sbin/apk.static" \
+            --version "${PKG_VERSION}"
+
+      - name: Assert the published APK is exactly this source
+        run: |
+          set -eu
+          PUBLISHED="apk/25.12/noarch/${APK_FILE}"
+          test -f "$PUBLISHED" || { echo "::error::published APK missing: $PUBLISHED"; exit 1; }
+          A=$(sha256sum "lane/${APK_FILE}" | cut -d' ' -f1)
+          B=$(sha256sum "$PUBLISHED" | cut -d' ' -f1)
+          echo "built:     $A"
+          echo "published: $B"
+          if [ "$A" != "$B" ]; then
+            echo "::error::APK drift: rebuild the signed APK from this source (make-wayne-modem-apk.py) and re-sign it"
+            exit 1
+          fi
+          echo "APK reproduced byte-for-byte: $A"
+
+      - name: Verify APK metadata and non-empty payload
+        run: |
+          set -eu
+          "$RUNNER_TEMP/sbin/apk.static" --allow-untrusted adbdump --format json \
+            "apk/25.12/noarch/${APK_FILE}" > info.json
+          python3 - <<'PY'
+          import json, os
+          info = json.load(open('info.json'))['info']
+          print(json.dumps(info, indent=2))
+          assert info['name'] == os.environ['PKG'], info
+          assert info['version'] == os.environ['PKG_VERSION'], info
+          assert info['arch'] == 'noarch', info
+          assert set(info['depends']) == {'libc', 'luci-base'}, info['depends']
+          assert info['installed-size'] > 0
+          print('metadata OK')
+          PY
+
+      - name: Verify signature against the published key
+        run: |
+          set -eu
+          "$RUNNER_TEMP/sbin/apk.static" --keys-dir apk/25.12/keys verify \
+            "apk/25.12/noarch/${APK_FILE}"

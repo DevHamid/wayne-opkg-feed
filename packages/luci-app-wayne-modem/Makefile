@@ -1,0 +1,71 @@
+#
+# luci-app-wayne-modem — Wayne Modem page (Wayne / Mi 6X, SDM660).
+#
+# Source-build lane: CI compiles this Makefile in the ImmortalWrt 24.10.4
+# armsr/armv8 SDK, then converts the resulting .ipk to a noarch .apk for the
+# 25.12 apk lane. See .github/workflows/build-wayne-modem.yml.
+#
+# The package carries the consolidated modem page (overview / bearer detail /
+# read-only cell & RF / services) plus its rpcd ACL and menu entry. It does NOT
+# carry the ROM-side helpers (/usr/lib/wayne/*, /usr/libexec/rpcd/*) that it
+# reads: those stay in the ROM overlay, and the ACL object name stays
+# "luci-app-wayne-modem" so existing grants keep working.
+#
+
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-app-wayne-modem
+PKG_VERSION:=1.0.0
+PKG_RELEASE:=r1
+# PKG_RELEASE uses the apk lane's "-rN" form so the .ipk Version (1.0.0-r1) and
+# the noarch .apk version (1.0.0-r1) are byte-identical, and the ipk filename
+# is luci-app-wayne-modem_1.0.0-r1_all.ipk.
+PKG_LICENSE:=Apache-2.0
+PKG_MAINTAINER:=wayne
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/luci-app-wayne-modem
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=Wayne Modem page (consolidated)
+  DEPENDS:=+libc +luci-base
+  PKGARCH:=all
+  URL:=https://github.com/DevHamid/wayne-opkg-feed
+endef
+
+define Package/luci-app-wayne-modem/description
+  One LuCI page for the Wayne pocket modem: LTE telemetry charts, ModemManager
+  bearer detail, read-only serving/neighbour-cell status, confirmed quick
+  actions (mobile data / Wi-Fi / airplane / Bluetooth / flashlights / restart /
+  power off), charge-limit policy and APN. Replaces the split wayne-modem
+  views (status, connection, radio readout, adguardhome) as an installable
+  package instead of loose ROM overlay files.
+endef
+
+define Package/luci-app-wayne-modem/conffiles
+/usr/share/luci/menu.d/luci-app-wayne-modem.json
+/usr/share/rpcd/acl.d/luci-app-wayne-modem.json
+endef
+
+define Build/Compile
+endef
+
+# OpenWrt stages ./files into $(PKG_BUILD_DIR) via the default prepare step,
+# so the install recipe reads the payload from there.
+define Package/luci-app-wayne-modem/install
+	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/usr/share/rpcd/acl.d/luci-app-wayne-modem.json \
+		$(1)/usr/share/rpcd/acl.d/
+
+	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/usr/share/luci/menu.d/luci-app-wayne-modem.json \
+		$(1)/usr/share/luci/menu.d/
+
+	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/wayne-modem
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/www/luci-static/resources/view/wayne-modem/* \
+		$(1)/www/luci-static/resources/view/wayne-modem/
+endef
+
+$(eval $(call BuildPackage,luci-app-wayne-modem))

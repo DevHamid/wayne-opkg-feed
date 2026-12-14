@@ -44,7 +44,8 @@ def main():
             run(args.apk, '--allow-untrusted', 'adbsign', '--reset-signatures',
                 '--sign-key', args.sign_key, path)
             package['mirrored_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
-        run(args.apk, '--keys-dir', FEED / 'keys', 'mkndx', '--sign-key', args.sign_key,
+        run(args.apk, '--keys-dir', FEED / 'keys', '--allow-untrusted', 'mkndx',
+            '--sign-key', args.sign_key,
             '--output', FEED / 'noarch/packages.adb', *packages)
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     run(args.apk, '--keys-dir', FEED / 'keys', 'verify', *packages, FEED / 'noarch/packages.adb')

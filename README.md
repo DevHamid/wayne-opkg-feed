@@ -90,6 +90,46 @@ Verify a checkout without a private key:
 python3 make-apk-index.py --apk /path/to/apk.static
 ```
 
+## luci-app-wayne-modem — the Wayne Modem page (source-build + apk lane)
+
+The consolidated modem page is a **first-class package**, not loose ROM overlay
+files: `packages/luci-app-wayne-modem/` is compiled in the ImmortalWrt 24.10.4
+`armsr/armv8` SDK by `.github/workflows/build-wayne-modem.yml`, which drops the
+`.ipk` into `aarch64_generic/` (index.yml then regenerates `Packages`/`Packages.gz`)
+and repacks the same payload as a **noarch `.apk`** with `make-wayne-modem-apk.py`,
+asserting it is byte-identical to the signed `.apk` in `apk/25.12/noarch/`.
+
+| Lane | Artifact | Version | Feed path |
+| --- | --- | --- | --- |
+| opkg (24.10) | `luci-app-wayne-modem_1.0.0-r1_all.ipk` | `1.0.0-r1` | `aarch64_generic/` |
+| apk (25.12) | `luci-app-wayne-modem-1.0.0-r1.apk` | `1.0.0-r1` (noarch) | `apk/25.12/noarch/packages.adb` |
+
+Menu route: `admin/modem/wayne-modem`, view `wayne-modem/modem`, ACL object
+`luci-app-wayne-modem` (unchanged names; grants only extended). Sections:
+`#overview` (default), `#connection`, `#cellrf`, `#services`. Full route contract
+and the ROM-side overlay files that become redundant are documented in
+[`docs/evidence/modem-page-route.md`](docs/evidence/modem-page-route.md) — read it
+before wiring the default landing page on the `debug-wayne-openwrt` board.
+
+Install (opkg lane):
+
+```sh
+echo 'src/gz wayne https://raw.githubusercontent.com/DevHamid/wayne-opkg-feed/master/aarch64_generic/' >> /etc/opkg/customfeeds.conf
+opkg update
+opkg install luci-app-wayne-modem
+```
+
+The package does **not** ship the `/usr/lib/wayne/*` backends or the
+`/usr/libexec/rpcd/wayne.*` ubus bridges; those stay in the ROM overlay, and the
+page renders a readable "modem not available" state when they are missing.
+
+Offline gates (run in CI on every build):
+
+```sh
+python3 check-page-acl.py .     # every declared RPC/file/uci is ACL-granted
+node --check packages/luci-app-wayne-modem/files/www/luci-static/resources/view/wayne-modem/modem.js
+```
+
 After adding checksum-pinned upstream APKs and updating `upstream.json`,
 regenerate/sign with the existing private key **outside the repository**:
 
