@@ -26,19 +26,15 @@ permissions:
 
 env:
   PKG: luci-app-wayne-modemmanager
-  PKG_DIR: packages/${PKG}
+  PKG_DIR: packages/luci-app-wayne-modemmanager
   IPK_VERSION: 1.2.0-r1
   APK_VERSION: 1.2.0-r1
   NODE_MAJOR: '26'
   RUST_CHANNEL: stable
   RUST_TARGET: aarch64-unknown-linux-musl
-  SDK_2410: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
-  SDK_2410_URL: https://downloads.immortalwrt.org/releases/24.10.4/targets/armsr/armv8/${{ env.SDK_2410 }}
-  SDK_2512: immortalwrt-sdk-25.12.1-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
-  SDK_2512_URL: https://downloads.immortalwrt.org/releases/25.12.1/targets/armsr/armv8/${{ env.SDK_2512 }}
   IPK_LANE: aarch64_generic
   APK_LANE: apk/25.12/aarch64_generic
-  RELEASE_TAG: luci-app-wayne-modemmanager-${IPK_VERSION}
+  RELEASE_TAG: luci-app-wayne-modemmanager-1.2.0-r1
 
 jobs:
   app:
@@ -65,7 +61,7 @@ jobs:
         with:
           node-version: '${{ env.NODE_MAJOR }}'
           cache: 'npm'
-          cache-dependency-path: feed/${PKG_DIR}/frontend-web/package-lock.json
+          cache-dependency-path: feed/packages/luci-app-wayne-modemmanager/frontend-web/package-lock.json
 
       - name: Set up Rust ${{ env.RUST_CHANNEL }} + ${{ env.RUST_TARGET }}
         uses: dtolnay/rust-toolchain@master
@@ -74,7 +70,7 @@ jobs:
           targets: ${{ env.RUST_TARGET }}
 
       - name: Build frontend + backend from source
-        working-directory: feed/${PKG_DIR}
+        working-directory: feed/packages/luci-app-wayne-modemmanager
         run: ./build-all.sh
 
       - name: Gate — node --check on shipped views
@@ -85,31 +81,33 @@ jobs:
 
       - name: Gate — page simulators
         run: |
-          node feed/${PKG_DIR}/tools/page-sim.js
-          node feed/${PKG_DIR}/tools/page-sim-radio.js
+          node feed/tools/page-sim.js
+          node feed/tools/page-sim-radio.js
 
       - name: Gate — one package, one menu entry, one ACL, every RPC granted
-        run: python3 check-page-acl.py feed
+        run: python3 feed/check-page-acl.py feed
 
       - name: Gate — vendored assets match their pins
-        run: python3 feed/${PKG_DIR}/tools/check-vendored.py feed
+        run: python3 feed/tools/check-vendored.py feed
 
       - name: Gate — backend ELF is static aarch64 musl
         run: |
           set -e
           ELF="feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
           test -f "$ELF" || { echo "::error::wayne.telemetry missing — backend build failed"; exit 1; }
-          readelf -h "$ELF" | grep -E 'Magic:|Class:|Machine:|Type:'
-          ! readelf -d "$ELF" >/dev/null 2>&1 || { echo "::error::wayne.telemetry is not static (dynamic section present)"; exit 1; }
-          echo "static aarch64 ELF OK"
+          readelf -h "$ELF" | grep -E 'Class:|Machine:|Type:'
+          case "$(readelf -l "$ELF" | grep -cE 'INTERP|DYNAMIC')" in
+            0) echo "static aarch64 ELF OK" ;;
+            *) echo "::error::wayne.telemetry is not static (INTERP/DYNAMIC segment present)"; exit 1 ;;
+          esac
 
       - name: Upload built payload
         uses: actions/upload-artifact@v4
         with:
           name: wayne-app-payload
           path: |
-            feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry
-            feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js
+            feed/packages/luci-app-wayne-modemmanager/files/usr/libexec/rpcd/wayne.telemetry
+            feed/packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/wayne-dash/app.js
           if-no-files-found: error
 
   ipk:
@@ -149,9 +147,12 @@ jobs:
         working-directory: .
         run: |
           cd "${SDK_DIR}"
+          cat > .config <<'EOF'
+          CONFIG_TARGET_armsr=y
+          CONFIG_TARGET_armsr_armv8=y
+          CONFIG_PACKAGE_luci-app-wayne-modemmanager=y
+          EOF
           make defconfig >/dev/null
-          printf 'CONFIG_PACKAGE_luci-app-wayne-modemmanager=y\n' >> .config
-          make olddefconfig >/dev/null
           grep -E 'CONFIG_PACKAGE_luci-app-wayne-modemmanager|CONFIG_TARGET_armsr' .config
         env:
           FORCE: "1"
@@ -170,23 +171,26 @@ jobs:
         working-directory: .
         run: |
           set -e
-          IPK=$(find "${SDK_DIR}/bin/packages" -path "*${IPK_LANE}*" -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
+          IPK=$(find "${SDK_DIR}/bin/packages" -name "${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk" | head -1)
+          echo "IPK=$IPK"
+          find "${SDK_DIR}/bin/packages" -name "${PKG}_*.ipk"
           test -n "$IPK" || { echo "::error::expected ${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk not produced"; exit 1; }
           python3 - "$IPK" <<'PY'
-          import io, sys, tarfile
+          import io, os, sys, tarfile
           ipk = sys.argv[1]
+          pkg = os.environ['PKG']; version = os.environ['IPK_VERSION']; lane = os.environ['IPK_LANE']
           with tarfile.open(ipk, 'r:*') as outer:
               ctrl_name = next(m.name for m in outer.getmembers()
                                if m.name.lstrip('./').startswith('control.tar'))
-              inner = tarfile.open(fileobj=outer.extractfile(ctrl_name).read(), mode='r:*')
+              inner = tarfile.open(fileobj=io.BytesIO(outer.extractfile(ctrl_name).read()), mode='r:*')
               ctrl_m = next(m for m in inner if m.name.lstrip('./') == 'control')
               ctrl = {k.strip(): v.strip() for k, v in (
                   line.split(':', 1) for line in inner.extractfile(ctrl_m).read().decode().splitlines() if ':' in line)}
           for f in ('Package', 'Version', 'Architecture', 'Depends'):
               print(f'{f}: {ctrl.get(f)}')
-          assert ctrl['Package'] == '${PKG}', ctrl
-          assert ctrl['Version'] == '${IPK_VERSION}', ctrl
-          assert ctrl['Architecture'] == '${IPK_LANE}', ctrl
+          assert ctrl['Package'] == pkg, ctrl
+          assert ctrl['Version'] == version, ctrl
+          assert ctrl['Architecture'] == lane, ctrl
           for dep in ('luci-base', 'rpcd', 'modemmanager'):
               assert dep in ctrl['Depends'], ctrl['Depends']
           print('control record OK')
@@ -202,7 +206,7 @@ jobs:
             cp "$f" feed/${IPK_LANE}/
             found=1
             echo "copied $(basename "$f")"
-          done < <(find "${SDK_DIR}/bin/packages" -path "*${IPK_LANE}*" -name "${PKG}_*.ipk")
+          done < <(find "${SDK_DIR}/bin/packages" -name "${PKG}_*.ipk")
           test "$found" -eq 1 || { echo "::error::no .ipk produced"; exit 1; }
           ls -la feed/${IPK_LANE}/${PKG}_*.ipk
 
@@ -216,14 +220,23 @@ jobs:
             echo "No new/changed .ipk."
           else
             git commit -m "ci(sdk): build ${PKG} ${IPK_VERSION} from source"
-            git push
+            # The .apk job commits to the same branch concurrently; rebase
+            # and retry instead of failing the whole lane on a push race.
+            for attempt in 1 2 3 4 5; do
+              if git push origin HEAD:ci/app-build-ipk-apk; then echo "pushed (attempt $attempt)"; exit 0; fi
+              echo "push rejected, rebasing (attempt $attempt)"
+              git fetch origin
+              git rebase origin/ci/app-build-ipk-apk || { echo "::error::rebase failed"; exit 1; }
+              sleep $((attempt * 3))
+            done
+            echo "::error::push failed after 5 attempts"; exit 1
           fi
 
       - name: Upload .ipk artifact
         uses: actions/upload-artifact@v4
         with:
           name: wayne-app-ipk
-          path: feed/${IPK_LANE}/${PKG}_${IPK_VERSION}_${IPK_LANE}.ipk
+          path: feed/aarch64_generic/luci-app-wayne-modemmanager_1.2.0-r1_aarch64_generic.ipk
           if-no-files-found: error
 
   apk:
@@ -271,9 +284,12 @@ jobs:
         working-directory: .
         run: |
           cd "${SDK_DIR}"
+          cat > .config <<'EOF'
+          CONFIG_TARGET_armsr=y
+          CONFIG_TARGET_armsr_armv8=y
+          CONFIG_PACKAGE_luci-app-wayne-modemmanager=y
+          EOF
           make defconfig >/dev/null
-          printf 'CONFIG_PACKAGE_luci-app-wayne-modemmanager=y\n' >> .config
-          make olddefconfig >/dev/null
           grep -E 'CONFIG_PACKAGE_luci-app-wayne-modemmanager|CONFIG_TARGET_armsr' .config
         env:
           FORCE: "1"
@@ -299,8 +315,9 @@ jobs:
           import json, os, sys
           info = json.load(open('apk-info.json'))['info']
           print(json.dumps(info, indent=2))
-          assert info['name'] == '${PKG}', info
-          assert info['version'] == '${APK_VERSION}', info
+          pkg = os.environ['PKG']; version = os.environ['APK_VERSION']
+          assert info['name'] == pkg, info
+          assert info['version'] == version, info
           assert info['arch'] == 'aarch64_generic', info
           for dep in ('libc', 'luci-base', 'rpcd', 'modemmanager'):
               assert dep in info['depends'], info['depends']
@@ -327,14 +344,21 @@ jobs:
             echo "No new/changed .apk."
           else
             git commit -m "ci(sdk): build ${PKG} ${APK_VERSION} apk from source"
-            git push
+            for attempt in 1 2 3 4 5; do
+              if git push origin HEAD:ci/app-build-ipk-apk; then echo "pushed (attempt $attempt)"; exit 0; fi
+              echo "push rejected, rebasing (attempt $attempt)"
+              git fetch origin
+              git rebase origin/ci/app-build-ipk-apk || { echo "::error::rebase failed"; exit 1; }
+              sleep $((attempt * 3))
+            done
+            echo "::error::push failed after 5 attempts"; exit 1
           fi
 
       - name: Upload .apk artifact
         uses: actions/upload-artifact@v4
         with:
           name: wayne-app-apk
-          path: feed/${APK_LANE}/*.apk
+          path: feed/apk/25.12/aarch64_generic/*.apk
           if-no-files-found: error
 
   release:
@@ -342,6 +366,8 @@ jobs:
     needs: [ipk, apk]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: lane
