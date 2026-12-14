@@ -1,0 +1,126 @@
+// #### Explanation: right-side navigation and modem menu.
+import React, { useState } from 'react';
+import DuoStatusIcon from './DuoStatusIcon';
+
+export const NAV_ITEMS = [
+  { id: 'home', label: 'Home', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' },
+  { id: 'usage', label: 'Status', icon: 'M3 3v18h18M7 15l4-4 4 3 5-6' },
+  { id: 'cellular', label: 'Cellular', icon: 'M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 20V4' },
+  { id: 'wifi', label: 'Wi-Fi', icon: 'M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01' },
+  { id: 'battery', label: 'Battery', icon: 'M2 7h17v10H2zM22 11v2' },
+  { id: 'storage', label: 'Storage', icon: 'M12 2a9 3 0 1 0 0 6 9 3 0 1 0 0-6zM3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5' },
+  { id: 'system', label: 'System', icon: 'M4 4h16v16H4zM9 9h6v6H9z' },
+  { id: 'thermal', label: 'Thermal', icon: 'M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z' },
+];
+
+export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-white/90 dark:border-white/15 bg-white/75 dark:bg-[#181b22]/75 backdrop-blur-xl text-xs font-extrabold shadow-sm hover:scale-[1.02] active:scale-95 transition"
+      >
+        <span className="w-2 h-2 rounded-full bg-brandGreen" />
+        <span>{hostname}&apos;s Modem</span>
+        <span className="opacity-60">{open ? '▴' : '▾'}</span>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 mt-2 w-56 p-2 rounded-[22px] border border-white/90 dark:border-white/15 bg-white/90 dark:bg-[#16191f]/95 backdrop-blur-2xl shadow-xl z-50">
+          <div className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#686d76] dark:text-gray-400">
+            {hostname}&apos;s Modem
+          </div>
+          <div className="flex flex-col gap-0.5 mt-1">
+            {NAV_ITEMS.map((item) => {
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    onNavigate(item.id);
+                    setOpen(false);
+                  }}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left transition ${
+                    active
+                      ? 'bg-brandGreen text-white shadow'
+                      : 'text-[#1c1e22] dark:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d={item.icon} />
+                  </svg>
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function DuoRail({ clock, state, activePage, onNavigate, hostname }) {
+  return (
+    <aside
+      className="fixed top-2.5 right-2 bottom-2.5 w-[60px] md:top-4 md:right-4 md:bottom-4 md:w-[82px] z-50 flex flex-col items-center justify-between py-2.5 px-1 md:py-3 md:px-2 rounded-[28px] md:rounded-[36px] bg-white/70 dark:bg-[#16191f]/75 border border-white/95 dark:border-white/15 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(25,28,22,0.16)]"
+      aria-label={`${hostname}'s Modem Persistent Navigation`}
+    >
+      <div className="flex flex-col items-center gap-1 w-full">
+        <div className="w-3.5 h-3.5 rounded-full bg-[#12151c] ring-2 ring-gray-500/20" />
+        <div className="text-[15px] font-extrabold tracking-tight tabular-nums text-[var(--duo-fg)]">{clock}</div>
+        <button
+          onClick={() => onNavigate('usage')}
+          title="Open Status & Data Usage"
+          className="p-0.5 rounded-full hover:scale-105 active:scale-95 transition"
+        >
+          <DuoStatusIcon
+            batPct={state.batPct}
+            signalPct={state.signalPct}
+            signalBars={state.signalBars}
+            wifiOn={state.wifiEnabled}
+            wifiStrength={state.wifiStrength}
+            airplane={state.airplane}
+            lowPower={state.lowPower}
+            dark={state.dark}
+            className="w-[42px] h-[42px] md:w-[50px] md:h-[50px]"
+          />
+        </button>
+        <div className="text-[10px] font-extrabold text-[#686d76] dark:text-gray-400 bg-black/[0.055] dark:bg-white/[0.07] px-2 py-0.5 rounded-full tabular-nums">
+          {state.batPct}%
+        </div>
+      </div>
+
+      <nav className="flex flex-col items-center gap-1 w-full py-1.5 px-1 rounded-[26px] bg-black/[0.055] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.08] overflow-y-auto no-scrollbar">
+        <div className="hidden md:block text-[8px] font-black uppercase tracking-wider text-center text-[#686d76] dark:text-gray-400 px-1 pb-0.5 truncate w-full">
+          {hostname}
+        </div>
+        {NAV_ITEMS.map((item) => {
+          const active = activePage === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`w-11 md:w-[54px] py-1.5 px-1 rounded-[18px] flex flex-col items-center gap-0.5 transition ${
+                active
+                  ? 'bg-brandGreen text-white shadow-[0_8px_18px_rgba(22,184,100,0.35)] scale-[1.03]'
+                  : 'text-[#686d76] dark:text-gray-400 hover:bg-black/10 dark:hover:bg-white/10'
+              }`}
+            >
+              <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d={item.icon} />
+              </svg>
+              <span className="text-[8.5px] md:text-[9.5px] font-bold">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#686d76] dark:text-gray-400 px-2 py-0.5 rounded-full bg-black/[0.055] dark:bg-white/[0.07]">
+        wayne
+      </div>
+    </aside>
+  );
+}

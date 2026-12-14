@@ -1,0 +1,5 @@
+config settings 'global'
+	option enabled '1'
+	option monthly_quota_gb '30'
+	option thermal_warn_c '40'
+	option active_sim '1'

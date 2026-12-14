@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# #### Explanation: keeps the battery-policy daemon running.
+START=95
+USE_PROCD=1
+BIN=/usr/libexec/rpcd/wayne.telemetry
+start_service() {
+	procd_open_instance
+	procd_set_param command "$BIN" daemon
+	procd_set_param respawn
+	procd_close_instance
+}
+stop_service() { "$BIN" restore; }

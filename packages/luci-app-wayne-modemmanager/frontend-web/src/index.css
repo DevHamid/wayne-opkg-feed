@@ -1,0 +1,24 @@
+/* frontend-web/src/index.css */
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-cream: #f6f4ec;
+  --color-obsidian: #0b0d11;
+  --color-brandGreen: #16b864;
+  --color-brandBlue: #32a8ff;
+  --color-brandPink: #ff3b5c;
+  --color-brandAmber: #eab308;
+  --color-brandIndigo: #5b6be1;
+  --color-brandPurple: #8b5cf6;
+  --color-brandOrange: #ff6b35;
+}
+
+:host {
+  display: block;
+  font-family: "SF Pro Rounded", "Inter", system-ui, -apple-system, sans-serif;
+}
+/* #### Explanation: shared classes used by every page. */
+@utility glass-card { @apply min-w-0 rounded-[28px] border border-white/90 bg-white/75 p-5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#181b22]/70; }
+@utility chip { @apply rounded-full bg-black/[0.055] px-2.5 py-1 text-[11px] font-extrabold dark:bg-white/[0.08]; }
+@utility no-scrollbar { scrollbar-width: none; }
