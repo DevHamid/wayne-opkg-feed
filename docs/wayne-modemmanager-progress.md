@@ -32,7 +32,7 @@ ModemManager is written in Rust.
 | Old modem page + radio page folded into the one app | **Done** |
 | One menu entry, one permissions file, one package | **Done** |
 | Old `luci-app-wayne-modem` package, its built `.apk` and its CI job removed | **Done** |
-| Automatic checks (menu/permissions, vendored files, page render) | **Done** — all green |
+| Automatic checks (menu/permissions, vendored files, page render) | **Done** — all green locally and in CI (run `49260893650`) |
 | Real data on the phone's Dashboard/Wi-Fi/Usage/Storage/System/Thermal screens | **Not yet** — those pages still show sample numbers |
 | Real paths from the phone's kernel wired in | **In progress** |
 | Built into an installable `.ipk` / `.apk` by CI | **Not yet** |

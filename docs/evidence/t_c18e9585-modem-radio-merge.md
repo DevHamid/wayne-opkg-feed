@@ -123,4 +123,26 @@ python3 check-page-acl.py .        # one package, one menu entry, one ACL, every
 python3 tools/check-vendored.py .  # vendored radio view + moved assets still match their pins
 node --check packages/luci-app-wayne-modemmanager/files/www/luci-static/resources/view/wayne/{dashboard,modem,radio}.js
 node tools/page-sim.js             # legacy modem page renders with full, absent and stale payloads
+node tools/page-sim-radio.js       # radio page renders; arm/gating rules held
 ```
+
+### 5.1 Negative controls (the gates actually fail)
+
+Run on a copy of the package, one mutation at a time:
+
+| Mutation | Result |
+| --- | --- |
+| drop `wayne.telemetry.set_allowed_bands` from ACL `write` | `ubus wayne.telemetry.set_allowed_bands is called by a page but ACL write… does not grant it` → exit 1 |
+| point `admin/modem/wayne/radio` at a view the package does not ship | `view wayne/radio-missing is not shipped by the package` → exit 1 |
+| recreate `packages/luci-app-wayne-modem/` | `still exists; the merge must delete it` → exit 1 |
+| append a line to the vendored `radio.js` | sha256 mismatch against `vendor-provenance.json` → exit 1 |
+
+### 5.2 CI (observed)
+
+Commit `3d77a37` on `master`, both workflows green:
+
+- *Check the Wayne UI package (offline gates)* — run `49260893650`, success, 22 s
+- *Verify self-hosted 25.12 APK feed* — run `49260893686`, success, 8 s
+
+Nothing has been built into an installable `.ipk`/`.apk` or installed on the phone yet;
+that is t_548d7d25 (publish) and t_254deb10 (ship in the ROM).
