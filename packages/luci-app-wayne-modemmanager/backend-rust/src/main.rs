@@ -722,8 +722,8 @@ fn sim_cache() -> Option<Value> {
 // The LuCI dashboard was the only writer of the cache, so a backend-only install
 // reported sim_slot=null forever. Sample the card status here, persist it in the
 // same shape the dashboard used, and only then fall back to reading it.
-fn sample_uim() -> Option<Value> {
-    let dev = qrtr_device(&None)?;
+fn sample_uim(modem: &Option<Value>) -> Option<Value> {
+    let dev = qrtr_device(modem)?;
     let uim = parse_uim(&run("qmicli", &["-d", &dev, "--uim-get-card-status"])?);
     let uptime = read("/proc/uptime")
         .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()))?;
@@ -775,8 +775,8 @@ fn capability_from(c: &Value) -> (Option<i64>, bool, Option<f64>) {
         .map(|(u, s)| u - s);
     (c["primary_gw_slot"].as_i64(), usable >= 2, age)
 }
-fn sim_switch_capability() -> (Option<i64>, bool, Option<f64>) {
-    let Some(c) = sim_cache().or_else(sample_uim) else {
+fn sim_switch_capability(modem: &Option<Value>) -> (Option<i64>, bool, Option<f64>) {
+    let Some(c) = sim_cache().or_else(|| sample_uim(modem)) else {
         return (None, false, None);
     };
     capability_from(&c)
@@ -812,7 +812,7 @@ fn get_all() -> Value {
         .unwrap_or_default();
     let wifi_enabled = radio_list.iter().any(|r| r["up"] == json!(true));
     let (bt_supported, bt_enabled) = bluetooth();
-    let (sim_slot, sim_switch, sim_age) = sim_switch_capability();
+    let (sim_slot, sim_switch, sim_age) = sim_switch_capability(&modem);
     let modem_state = modem
         .as_ref()
         .and_then(|m| m.pointer("/modem/generic/state"))
@@ -1526,6 +1526,13 @@ Slot [2]:\n\
         // the primary GW there is what left the modem without a SIM.
         assert_eq!(u.slots[1].apps[0].state.as_deref(), Some("detected"));
         assert!(!usim_ready(&u.slots[1]));
+    }
+
+    #[test]
+    fn qrtr_device_needs_the_modem_json() {
+        // qrtr_device(&None) bails on the modem pointer, so every caller must
+        // pass the modem value; passing None silently disables the sample.
+        assert_eq!(qrtr_device(&None), None);
     }
 
     #[test]
