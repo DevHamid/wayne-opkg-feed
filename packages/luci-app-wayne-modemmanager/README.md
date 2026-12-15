@@ -137,6 +137,15 @@ Dashboard, Modem & bearer, Radio).
 - `switch_sim` requires `confirmation="confirm-sim-switch"`, `set_airplane`
   requires `confirmation="confirm-airplane"`, and both read their result back
   before reporting success.
+- A SIM switch is only reported successful once the target slot reports a
+  **ready** USIM. A card that answers with `Application state: 'detected'` never
+  initialises, so the QMI provisioning session is accepted and then leaves the
+  modem with a primary GW that has no card — ModemManager reports `failed`, the
+  operator and signal disappear, and the device needs a reboot. The backend now
+  waits up to 20 s for the target USIM to reach `ready`, restores the previous
+  slot's session if it does not, and re-arms `modem-boot-trigger` when
+  `/sys/class/modem-boot/modem0/state` has dropped out of `online`
+  (`target_sim_not_ready`).
 - The Dashboard tab reads only real data now (see §8): one 1.4 s poll of
   `wayne.telemetry.get_all` plus the slower `system.info` / `iwinfo` / netifd
   calls, with the rolling window kept client-side. The **Modem & bearer** and

@@ -54,6 +54,11 @@ const RFKILL: &str = "/sys/class/rfkill";
 // UIM primary-GW provisioning session instead; verified on device and reversible.
 const SIM_SESSION_TYPE: &str = "primary-gw-provisioning";
 const SIM_CONFIRM: &str = "confirm-sim-switch";
+// A provisioning session is accepted before the card finishes initialising.
+// A slot that never reports a ready USIM leaves the modem with a primary GW
+// that has no card, which ModemManager turns into a dead modem (no operator,
+// no signal) until the device reboots. Give the card this long, then roll back.
+const SIM_READY_TIMEOUT_S: u64 = 20;
 const AIRPLANE_CONFIRM: &str = "confirm-airplane";
 const POWER_CONFIRM: &str = "confirm-power";
 const NETMODE_CONFIRM: &str = "confirm-network-mode";
@@ -568,6 +573,33 @@ fn bluetooth_set(enabled: bool) -> bool {
     }
     false
 }
+// Put the previous primary-GW session back after a switch that did not take.
+// Without this the modem keeps a primary GW that has no card and ModemManager
+// reports 'failed' until the device reboots.
+fn restore_session(dev: &str, slot: Option<i64>, aid: Option<&str>) {
+    let (Some(slot), Some(aid)) = (slot, aid) else {
+        return;
+    };
+    let s = format!("session-type={SIM_SESSION_TYPE},activate=yes,slot={slot},aid={aid}");
+    let _ = run("qmicli", &["-d", dev, "--uim-change-provisioning-session", &s]);
+    let _ = fs::remove_file("/var/run/wayne-radio/sim.json");
+    let _ = fs::remove_file("/var/run/wayne-radio/status.json");
+}
+fn modem_online() -> bool {
+    read(MODEM_BOOT_STATE).as_deref() == Some("online")
+}
+// Re-arm the modem boot state machine (PIL load + /sys/class/modem-boot state)
+// and bring ModemManager back, so a failed switch does not need a device reboot.
+fn recover_modem() {
+    let _ = run("/etc/init.d/modem-boot-trigger", &["restart"]);
+    for _ in 0..45 {
+        if modem_online() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    let _ = run("/etc/init.d/modemmanager", &["restart"]);
+}
 fn modem_connect() -> bool {
     let ctl = "/usr/lib/wayne/wayne-modem-ctl.sh";
     if Path::new(ctl).exists() {
@@ -584,6 +616,7 @@ fn modem_connect() -> bool {
 struct UimApp {
     kind: Option<String>,
     aid: Option<String>,
+    state: Option<String>,
 }
 struct UimSlot {
     slot: i64,
@@ -639,7 +672,13 @@ fn parse_uim(text: &str) -> Uim {
             continue;
         }
         if line.starts_with("Application [") {
-            cur.apps.push(UimApp { kind: None, aid: None });
+            cur.apps.push(UimApp { kind: None, aid: None, state: None });
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("Application state: '") {
+            if let Some(app) = cur.apps.last_mut() {
+                app.state = Some(rest.split('\'').next().unwrap_or("").to_string());
+            }
             continue;
         }
         if let Some(rest) = line.strip_prefix("Application type:") {
@@ -656,6 +695,14 @@ fn usim_aid(slot: &UimSlot) -> Option<&str> {
         .iter()
         .find(|a| a.kind.as_deref() == Some("usim") && a.aid.is_some())
         .and_then(|a| a.aid.as_deref())
+}
+// A USIM is only usable once its application reports 'ready'. 'detected' means
+// the card answered but never initialised — switching the primary GW there
+// costs the modem its SIM.
+fn usim_ready(slot: &UimSlot) -> bool {
+    slot.apps
+        .iter()
+        .any(|a| a.kind.as_deref() == Some("usim") && a.state.as_deref() == Some("ready"))
 }
 
 // #### Explanation: cached SIM inventory written by the Wayne radio collector.
@@ -1114,6 +1161,10 @@ fn switch_sim_inner(i: &Value) -> Value {
         );
     }
     let from = sim.primary_gw_slot;
+    let from_aid = from
+        .and_then(|s| sim.slots.iter().find(|x| x.slot == s))
+        .and_then(usim_aid)
+        .map(|a| a.to_string());
     let target = if want_slot > 0 {
         usable.iter().find(|(s, _)| *s == want_slot).cloned()
     } else {
@@ -1140,19 +1191,40 @@ fn switch_sim_inner(i: &Value) -> Value {
         }
         return fail("switch_refused");
     }
-    // Invalidate the radio collector cache and read the mapping back.
+    // Invalidate the radio collector cache, then wait for the target slot to
+    // actually carry a ready USIM. The QMI session is accepted immediately but
+    // the card may never initialise; leaving the primary GW pointing at a dead
+    // slot costs the modem its SIM and ModemManager reports 'failed'.
     let _ = fs::remove_file("/var/run/wayne-radio/sim.json");
     let _ = fs::remove_file("/var/run/wayne-radio/status.json");
-    let now = run("qmicli", &["-d", &dev, "--uim-get-card-status"])
-        .map(|t| parse_uim(&t))
-        .and_then(|u| u.primary_gw_slot);
-    if now != Some(to_slot) {
+    let mut applied = false;
+    let mut last_slot = None;
+    for _ in 0..SIM_READY_TIMEOUT_S {
+        if let Some(u) = run("qmicli", &["-d", &dev, "--uim-get-card-status"]).map(|t| parse_uim(&t)) {
+            last_slot = u.primary_gw_slot;
+            if u.primary_gw_slot == Some(to_slot)
+                && u.slots.iter().any(|s| s.slot == to_slot && usim_ready(s))
+            {
+                applied = true;
+                break;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    if !applied {
+        restore_session(&dev, from, from_aid.as_deref());
         if connected {
             modem_connect();
         }
+        if !modem_online() {
+            recover_modem();
+        }
         return fail_detail(
-            "switch_not_applied",
-            &format!("primary GW slot reads back as {}", now.map_or("unknown".into(), |v| v.to_string())),
+            "target_sim_not_ready",
+            &format!(
+                "slot {to_slot} never reported a ready USIM (primary GW read back as {}); previous slot restored",
+                last_slot.map_or("unknown".into(), |v| v.to_string())
+            ),
         );
     }
     let reconnected = if connected { modem_connect() } else { false };
@@ -1402,6 +1474,17 @@ Slot [2]:\n\
         );
         assert_eq!(usim_aid(&u.slots[1]), Some("A0000000871002FF86110489FFFFFFFF"));
         assert_eq!(u.slots[0].apps[1].kind.as_deref(), Some("isim"));
+    }
+
+    #[test]
+    fn uim_slot_state_separates_ready_from_detected() {
+        let u = parse_uim(UIM);
+        assert_eq!(u.slots[0].apps[0].state.as_deref(), Some("ready"));
+        assert!(usim_ready(&u.slots[0]));
+        // Slot 2 answers with an application but never initialises: switching
+        // the primary GW there is what left the modem without a SIM.
+        assert_eq!(u.slots[1].apps[0].state.as_deref(), Some("detected"));
+        assert!(!usim_ready(&u.slots[1]));
     }
 
     #[test]

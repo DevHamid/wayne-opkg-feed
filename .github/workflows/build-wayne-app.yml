@@ -27,8 +27,8 @@ permissions:
 env:
   PKG: luci-app-wayne-modemmanager
   PKG_DIR: packages/luci-app-wayne-modemmanager
-  IPK_VERSION: 1.3.2-r1
-  APK_VERSION: 1.3.2-r1
+  IPK_VERSION: 1.3.3-r1
+  APK_VERSION: 1.3.3-r1
   NODE_MAJOR: '26'
   RUST_CHANNEL: stable
   RUST_TARGET: aarch64-unknown-linux-musl
@@ -68,6 +68,10 @@ jobs:
           toolchain: ${{ env.RUST_CHANNEL }}
           targets: ${{ env.RUST_TARGET }}
 
+      - name: Backend unit tests
+        working-directory: feed/packages/luci-app-wayne-modemmanager/backend-rust
+        run: cargo test --quiet
+
       - name: Build frontend + backend from source
         working-directory: feed/packages/luci-app-wayne-modemmanager
         run: ./build-all.sh
@@ -80,6 +84,12 @@ jobs:
             grep -q "$marker" "$B" || { echo "::error::dist/app.js is missing '$marker' — the frontend source and the bundle disagree"; exit 1; }
           done
           echo "bundle $(wc -c < "$B") B carries the theme controls"
+          # The SIM switch must keep its rollback: a slot whose USIM never
+          # reports ready has to restore the previous primary GW instead of
+          # leaving the modem without a SIM.
+          S="feed/${PKG_DIR}/backend-rust/src/main.rs"
+          grep -q "target_sim_not_ready" "$S" || { echo "::error::SIM switch lost its rollback"; exit 1; }
+          grep -q "fn restore_session" "$S" || { echo "::error::SIM switch lost restore_session"; exit 1; }
 
       - name: Gate — node --check on shipped views
         run: |
