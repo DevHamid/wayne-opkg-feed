@@ -1697,4 +1697,27 @@ Slot [2]:\n\
             None
         );
     }
+
+    #[test]
+    fn airplane_on_never_disables_wifi() {
+        // The airplane contract: ON = modem off + Bluetooth off, Wi-Fi untouched.
+        // set_airplane must never call wireless_set(..., false). The only
+        // wireless_set calls in the whole backend must be the OFF-branch restore
+        // (Wi-Fi up) — i.e. there is no path that takes a radio down.
+        let src = include_str!("main.rs");
+        // Every wireless_set call site: ON branch must contain none.
+        let on_branch = &src[src.find("fn set_airplane").expect("set_airplane")
+            ..src.rfind("fn set_network_mode").unwrap_or(src.len())];
+        let on_call = &on_branch[..on_branch.find("// #### Explanation: network-mode lock").unwrap_or(on_branch.len())];
+        assert!(
+            !on_call.contains("wireless_set("),
+            "airplane ON branch must not touch Wi-Fi radios: {on_call}"
+        );
+        // The restore branch is allowed to bring Wi-Fi back up only.
+        // Wireless_set(false) must not appear anywhere in the backend.
+        assert!(
+            !src.contains("wireless_set(name, false)"),
+            "airplane restore must never power a radio down"
+        );
+    }
 }
