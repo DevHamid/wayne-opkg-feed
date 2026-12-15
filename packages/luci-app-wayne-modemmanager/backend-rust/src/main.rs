@@ -60,6 +60,17 @@ const SIM_CONFIRM: &str = "confirm-sim-switch";
 // no signal) until the device reboots. Give the card this long, then roll back.
 const SIM_READY_TIMEOUT_S: u64 = 20;
 const AIRPLANE_CONFIRM: &str = "confirm-airplane";
+// #### Explanation: ModemManager quiesce + recovery paths. The UIM
+// provisioning change is issued only while ModemManager is stopped, so the
+// qrtr/UIM device is not being polled while the primary-GW session moves
+// (the polling window is what precedes the firmware fatal + SSR panic). Every
+// path below is checked for existence before use; if a safe in-place restart
+// is impossible the caller returns `modem_needs_cold_reboot` instead of
+// claiming success.
+const MODEM_MM_INIT: &str = "/etc/init.d/modemmanager";
+const DPM_INIT: &str = "/etc/init.d/wayne-dpm-open";
+const MODEM_BOOT_NODE: &str = "/sys/class/modem-boot/modem0/boot";
+const MODEM_RMTFS: &str = "/usr/bin/rmtfs";
 const POWER_CONFIRM: &str = "confirm-power";
 const NETMODE_CONFIRM: &str = "confirm-network-mode";
 const RADIO_POLICY_CONFIRM: &str = "confirm-radio-policy";
@@ -589,17 +600,84 @@ fn restore_session(dev: &str, slot: Option<i64>, aid: Option<&str>) {
 fn modem_online() -> bool {
     read(MODEM_BOOT_STATE).as_deref() == Some("online")
 }
-// Re-arm the modem boot state machine (PIL load + /sys/class/modem-boot state)
-// and bring ModemManager back, so a failed switch does not need a device reboot.
-fn recover_modem() {
-    let _ = run("/etc/init.d/modem-boot-trigger", &["restart"]);
-    for _ in 0..45 {
-        if modem_online() {
-            break;
+// True when a ModemManager daemon (or its wrapper) is currently running.
+fn modemmanager_running() -> bool {
+    run(MODEM_MM_INIT, &["running"]).is_some()
+        || run("pgrep", &["-f", "ModemManager"]).is_some()
+}
+// Pure decision: the UIM provisioning move may only be issued while ModemManager
+// is quiesced. If MM was running and could not be stopped, the switch is
+// refused (the polling window during the move is the observed crash trigger).
+fn uim_change_allowed(was_running: bool, stopped: bool) -> bool {
+    !was_running || stopped
+}
+// Pure decision: is a cold in-place modem restart possible at all? If neither
+// the modem-boot sysfs node nor rmtfs exists, no safe recovery exists and the
+// caller must report modem_needs_cold_reboot.
+fn modem_recovery_possible(boot_node_exists: bool) -> bool {
+    boot_node_exists || Path::new(MODEM_RMTFS).exists()
+}
+// Start ModemManager and wait (bounded) for the service to report running.
+fn ensure_mm_started() -> bool {
+    if modemmanager_running() {
+        return true;
+    }
+    let _ = run(MODEM_MM_INIT, &["start"]);
+    for _ in 0..20 {
+        if modemmanager_running() {
+            return true;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
-    let _ = run("/etc/init.d/modemmanager", &["restart"]);
+    modemmanager_running()
+}
+// Re-arm the modem boot path and return ModemManager to a usable state after a
+// failed/refused SIM switch. This replaces the old `modem-boot-trigger restart`
+// call, which used an init script that does not exist in the ROM.
+//
+// Sequence, all existence-checked and bounded:
+//   1. cold-boot the modem through the modem-boot sysfs node (PIL load) if the
+//      modem is not already online;
+//   2. re-open DPM (IPA) + UIM + start ModemManager through `wayne-dpm-open`
+//      if that service ships, otherwise start MM directly;
+//   3. wait (bounded) for MM to expose a modem object.
+// If any prerequisite or step cannot be satisfied, return Err(...) and the
+// caller reports `modem_needs_cold_reboot` instead of claiming success.
+fn recover_modem() -> Result<(), &'static str> {
+    if !modem_online() {
+        if Path::new(MODEM_BOOT_NODE).exists() {
+            let _ = fs::write(MODEM_BOOT_NODE, "1");
+        } else if !modem_recovery_possible(false) {
+            return Err("modem_needs_cold_reboot");
+        }
+        let mut i = 0;
+        while !modem_online() && i < 60 {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            i += 1;
+        }
+        if !modem_online() {
+            return Err("modem_needs_cold_reboot");
+        }
+    }
+    let ok = if Path::new(DPM_INIT).exists() {
+        let _ = run(DPM_INIT, &["start"]);
+        let mut ready = false;
+        for _ in 0..30 {
+            if mm(&[]).is_some() && modemmanager_running() {
+                ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        ready
+    } else {
+        ensure_mm_started()
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("modem_needs_cold_reboot")
+    }
 }
 fn modem_connect() -> bool {
     let ctl = "/usr/lib/wayne/wayne-modem-ctl.sh";
@@ -1225,10 +1303,36 @@ fn switch_sim_inner(i: &Value) -> Value {
             return fail("disconnect_failed");
         }
     }
+    // Quiesce ModemManager OFF the device for the whole change. The UIM
+    // provisioning move is issued only while MM is stopped, so it cannot poll
+    // UIM/qrtr while the session is mid-flight (the observed crash chain: MM
+    // polling during the move -> modem firmware fatal -> SSR -> IPA use-after-free
+    // panic). If MM cannot be stopped and verified stopped, refuse the switch.
+    let was_running = modemmanager_running();
+    let mut stopped = false;
+    if was_running {
+        let _ = run(MODEM_MM_INIT, &["stop"]);
+        for _ in 0..15 {
+            if !modemmanager_running() {
+                stopped = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    if !uim_change_allowed(was_running, stopped) {
+        let _ = run(MODEM_MM_INIT, &["start"]);
+        return json!({
+            "ok": false,
+            "error": "mm_quiesce_failed",
+            "detail": "ModemManager did not stop; refusing the SIM switch to avoid a modem crash.",
+        });
+    }
     let session = format!(
         "session-type={SIM_SESSION_TYPE},activate=yes,slot={to_slot},aid={to_aid}"
     );
     if run("qmicli", &["-d", &dev, "--uim-change-provisioning-session", &session]).is_none() {
+        let _ = run(MODEM_MM_INIT, &["start"]);
         if connected {
             modem_connect();
         }
@@ -1256,11 +1360,30 @@ fn switch_sim_inner(i: &Value) -> Value {
     }
     if !applied {
         restore_session(&dev, from, from_aid.as_deref());
-        if connected {
-            modem_connect();
-        }
-        if !modem_online() {
-            recover_modem();
+        // Bring the modem back under MM. Prefer the cold, verified recovery
+        // sequence; if it cannot complete, report it instead of claiming done.
+        let recovered = match recover_modem() {
+            Ok(()) => {
+                let _ = modem_enable();
+                if connected {
+                    modem_connect();
+                }
+                true
+            }
+            Err(e) => {
+                if connected {
+                    modem_connect();
+                }
+                !matches!(e, "modem_needs_cold_reboot")
+            }
+        };
+        if !recovered {
+            return json!({
+                "ok": false,
+                "error": "modem_needs_cold_reboot",
+                "detail": "The SIM switch could not be applied and the modem could not be recovered in place. A cold reboot is required to restore the modem.",
+                "switch_error": "target_sim_not_ready",
+            });
         }
         return fail_detail(
             "target_sim_not_ready",
@@ -1270,6 +1393,15 @@ fn switch_sim_inner(i: &Value) -> Value {
             ),
         );
     }
+    // Release the quiesce guard: restart MM, re-enable, then reconnect.
+    if !ensure_mm_started() {
+        return json!({
+            "ok": false,
+            "error": "modem_needs_cold_reboot",
+            "detail": "The SIM switched but ModemManager did not come back in place; a cold reboot is required.",
+        });
+    }
+    let _ = modem_enable();
     let reconnected = if connected { modem_connect() } else { false };
     json!({
         "ok": true, "verified": true, "from_slot": from, "to_slot": to_slot,
@@ -1719,5 +1851,21 @@ Slot [2]:\n\
             !src.contains("wireless_set(name, false)"),
             "airplane restore must never power a radio down"
         );
+    }
+
+    #[test]
+    fn uim_change_refused_when_mm_cannot_quiesce() {
+        // MM was running and did not stop: the switch must be refused.
+        assert!(!uim_change_allowed(true, false));
+        // MM was running and stopped cleanly: allowed.
+        assert!(uim_change_allowed(true, true));
+        // MM was not running in the first place: allowed.
+        assert!(uim_change_allowed(false, false));
+    }
+
+    #[test]
+    fn recovery_declares_cold_reboot_when_no_paths() {
+        // No modem-boot node and no rmtfs: no safe in-place recovery.
+        assert!(!modem_recovery_possible(false));
     }
 }
