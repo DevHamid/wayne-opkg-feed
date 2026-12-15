@@ -1833,22 +1833,27 @@ Slot [2]:\n\
     #[test]
     fn airplane_on_never_disables_wifi() {
         // The airplane contract: ON = modem off + Bluetooth off, Wi-Fi untouched.
-        // set_airplane must never call wireless_set(..., false). The only
-        // wireless_set calls in the whole backend must be the OFF-branch restore
-        // (Wi-Fi up) — i.e. there is no path that takes a radio down.
+        // Scan only the ON branch: it runs from `fn set_airplane` to the restore
+        // path, which legitimately calls wireless_set(name, true) to bring radios
+        // back up. Slicing to the end of the function would include that restore
+        // and fail for the wrong reason.
         let src = include_str!("main.rs");
-        // Every wireless_set call site: ON branch must contain none.
-        let on_branch = &src[src.find("fn set_airplane").expect("set_airplane")
-            ..src.rfind("fn set_network_mode").unwrap_or(src.len())];
-        let on_call = &on_branch[..on_branch.find("// #### Explanation: network-mode lock").unwrap_or(on_branch.len())];
+        let start = src.find("fn set_airplane").expect("set_airplane");
+        let end = src[start..]
+            .find("let Some(saved) = airplane_state() else {")
+            .map(|off| start + off)
+            .expect("restore branch marker");
+        let on_branch = &src[start..end];
         assert!(
-            !on_call.contains("wireless_set("),
-            "airplane ON branch must not touch Wi-Fi radios: {on_call}"
+            !on_branch.contains("wireless_set("),
+            "airplane ON branch must not touch Wi-Fi radios: {on_branch}"
         );
-        // The restore branch is allowed to bring Wi-Fi back up only.
-        // Wireless_set(false) must not appear anywhere in the backend.
+        // No path may power a radio down. The needle is assembled at runtime:
+        // a plain literal would appear in this file's own text, and
+        // `src.contains(literal)` would then always be true.
+        let needle = concat!("wireless_set(name, ", "false)");
         assert!(
-            !src.contains("wireless_set(name, false)"),
+            !src.contains(needle),
             "airplane restore must never power a radio down"
         );
     }
