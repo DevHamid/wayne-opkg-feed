@@ -718,10 +718,45 @@ fn sim_cache() -> Option<Value> {
     }
     Some(v)
 }
-fn sim_switch_capability() -> (Option<i64>, bool, Option<f64>) {
-    let Some(c) = sim_cache() else {
-        return (None, false, None);
-    };
+// #### Explanation: the capability must not depend on somebody opening a page.
+// The LuCI dashboard was the only writer of the cache, so a backend-only install
+// reported sim_slot=null forever. Sample the card status here, persist it in the
+// same shape the dashboard used, and only then fall back to reading it.
+fn sample_uim() -> Option<Value> {
+    let dev = qrtr_device(&None)?;
+    let uim = parse_uim(&run("qmicli", &["-d", &dev, "--uim-get-card-status"])?);
+    let uptime = read("/proc/uptime")
+        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()))?;
+    let slots: Vec<Value> = uim
+        .slots
+        .iter()
+        .map(|s| {
+            json!({
+                "slot": s.slot,
+                "card_state": s.card_state,
+                "applications": s
+                    .apps
+                    .iter()
+                    .map(|a| json!({ "type": a.kind, "aid": a.aid, "state": a.state }))
+                    .collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let v = json!({
+        "primary_gw_slot": uim.primary_gw_slot,
+        "slots": slots,
+        "sample_uptime": uptime,
+    });
+    let _ = fs::create_dir_all("/var/run/wayne-radio");
+    if let Ok(text) = serde_json::to_string(&v) {
+        let tmp = format!("{}.tmp", UIM_CACHE);
+        if fs::write(&tmp, text).is_ok() {
+            let _ = fs::rename(&tmp, UIM_CACHE);
+        }
+    }
+    Some(v)
+}
+fn capability_from(c: &Value) -> (Option<i64>, bool, Option<f64>) {
     let slots = c["slots"].as_array().cloned().unwrap_or_default();
     let usable = slots
         .iter()
@@ -739,6 +774,12 @@ fn sim_switch_capability() -> (Option<i64>, bool, Option<f64>) {
         .zip(c["sample_uptime"].as_f64())
         .map(|(u, s)| u - s);
     (c["primary_gw_slot"].as_i64(), usable >= 2, age)
+}
+fn sim_switch_capability() -> (Option<i64>, bool, Option<f64>) {
+    let Some(c) = sim_cache().or_else(sample_uim) else {
+        return (None, false, None);
+    };
+    capability_from(&c)
 }
 
 // #### Explanation: everything the UI polls. Only real reads; a missing node is null.
@@ -1485,6 +1526,27 @@ Slot [2]:\n\
         // the primary GW there is what left the modem without a SIM.
         assert_eq!(u.slots[1].apps[0].state.as_deref(), Some("detected"));
         assert!(!usim_ready(&u.slots[1]));
+    }
+
+    #[test]
+    fn capability_needs_two_usable_usims_and_reports_the_active_slot() {
+        let mut c = json!({
+            "primary_gw_slot": 1,
+            "sample_uptime": 0.0,
+            "slots": [
+                { "slot": 1, "card_state": "present",
+                  "applications": [{ "type": "usim", "aid": "A0000000871002" }] },
+                { "slot": 2, "card_state": "present",
+                  "applications": [{ "type": "usim", "aid": "A0000000871002FF86" }] }
+            ]
+        });
+        let (slot, sw, _) = capability_from(&c);
+        assert_eq!(slot, Some(1));
+        assert!(sw);
+        // A slot with no AID is not usable: the switch would land on no SIM.
+        c["slots"][1]["applications"] = json!([]);
+        let (_, sw, _) = capability_from(&c);
+        assert!(!sw);
     }
 
     #[test]
