@@ -72,9 +72,9 @@ jobs:
         run: |
           V=$(sed -n 's/^PKG_VERSION:=//p' "feed/${PKG_DIR}/Makefile")
           R=$(sed -n 's/^PKG_RELEASE:=//p' "feed/${PKG_DIR}/Makefile")
-          test "$V-$R" = "$IPK_VERSION" || { echo "::error::Makefile builds $V-$R but the workflow looks for $IPK_VERSION — the artifact will not be found"; exit 1; }
-          test "$V-$R" = "$APK_VERSION" || { echo "::error::APK_VERSION $APK_VERSION disagrees with the Makefile ($V-$R)"; exit 1; }
-          echo "version $V-$R agrees across the Makefile and both lanes"
+          test "$V-r$R" = "$IPK_VERSION" || { echo "::error::Makefile builds $V-r$R but the workflow looks for $IPK_VERSION — the artifact will not be found"; exit 1; }
+          test "$V-r$R" = "$APK_VERSION" || { echo "::error::APK_VERSION $APK_VERSION disagrees with the Makefile ($V-r$R)"; exit 1; }
+          echo "version $V-r$R agrees across the Makefile and both lanes"
 
       - name: Backend unit tests
         working-directory: feed/packages/luci-app-wayne-modemmanager/backend-rust
