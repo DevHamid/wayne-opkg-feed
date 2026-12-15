@@ -266,7 +266,9 @@ jobs:
               if git push origin HEAD:master; then echo "pushed (attempt $attempt)"; exit 0; fi
               echo "push rejected, rebasing (attempt $attempt)"
               git fetch origin
-              git rebase origin/master || { echo "::error::rebase failed"; exit 1; }
+              # The built payload sits uncommitted in the tree (it is a build
+              # input, not an artifact), so autostash it across the rebase.
+              git -c rebase.autoStash=true rebase origin/master || { echo "::error::rebase failed"; exit 1; }
               sleep $((attempt * 3))
             done
             echo "::error::push failed after 5 attempts"; exit 1
@@ -414,7 +416,9 @@ jobs:
               if git push origin HEAD:master; then echo "pushed (attempt $attempt)"; exit 0; fi
               echo "push rejected, rebasing (attempt $attempt)"
               git fetch origin
-              git rebase origin/master || { echo "::error::rebase failed"; exit 1; }
+              # The built payload sits uncommitted in the tree (it is a build
+              # input, not an artifact), so autostash it across the rebase.
+              git -c rebase.autoStash=true rebase origin/master || { echo "::error::rebase failed"; exit 1; }
               sleep $((attempt * 3))
             done
             echo "::error::push failed after 5 attempts"; exit 1
