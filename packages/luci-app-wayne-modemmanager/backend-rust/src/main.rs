@@ -62,6 +62,7 @@ const SIM_READY_TIMEOUT_S: u64 = 20;
 const AIRPLANE_CONFIRM: &str = "confirm-airplane";
 const POWER_CONFIRM: &str = "confirm-power";
 const NETMODE_CONFIRM: &str = "confirm-network-mode";
+const RADIO_POLICY_CONFIRM: &str = "confirm-radio-policy";
 
 // #### Explanation: small helpers for sysfs files and external commands.
 fn read(p: &str) -> Option<String> {
@@ -876,6 +877,7 @@ fn get_all() -> Value {
             "sim_switch": sim_switch,
             "sim_cache_age_s": sim_age,
             "network_mode": if modem.is_some() { current_modes() } else { None },
+            "reapply_boot": uci_str("wayne-radio.main.reapply_boot") == Some("1".to_string()),
         }
     })
 }
@@ -1410,6 +1412,57 @@ fn set_network_mode(i: &Value) -> Value {
             "detail": format!("Allowed modes {allowed}, preferred {preferred}. The modem re-registers.") })
 }
 
+// #### Explanation: the band/mode persistence switch. The durable source of
+// intent is UCI (wayne-radio.main.reapply_boot), which the device-qualified
+// boot helper /usr/lib/wayne/wayne-radio-boot honours at preconnect. This writes
+// the UCI flag with a confirmation token and reads it back; the modem's own NV
+// persistence is unverified, so nothing beyond the UCI flag is claimed.
+// The decision logic is a pure function so the write+readback path is covered
+// by a unit test without a uci binary.
+fn radio_policy_value(i: &Value) -> Option<&'static str> {
+    if i["confirmation"].as_str() != Some(RADIO_POLICY_CONFIRM) {
+        return None;
+    }
+    match i["reapply_boot"].as_bool() {
+        Some(true) => Some("1"),
+        Some(false) => Some("0"),
+        None => None,
+    }
+}
+fn set_radio_policy(i: &Value) -> Value {
+    let Some(want) = radio_policy_value(i) else {
+        return fail(if i["confirmation"].as_str() != Some(RADIO_POLICY_CONFIRM) {
+            "confirmation_required"
+        } else {
+            "invalid_arguments"
+        });
+    };
+    // The UCI config is in this package's conffiles, so `uci set` on it is the
+    // sanctioned write path; only the key we own is ever touched.
+    if run("uci", &["set", &format!("wayne-radio.main.reapply_boot={want}")]).is_none() {
+        return fail("uci_set_failed");
+    }
+    if run("uci", &["commit", "wayne-radio"]).is_none() {
+        return fail("uci_commit_failed");
+    }
+    let readback = uci_str("wayne-radio.main.reapply_boot");
+    let ok = readback.as_deref() == Some(want);
+    let on = want == "1";
+    json!({
+        "ok": ok,
+        "reapply_boot": readback.as_deref() == Some("1"),
+        "detail": if ok {
+            if on {
+                "Keep band/mode after reboot: ON. The saved policy is re-applied at boot after the modem registers (network confirm only; the modem's own NV persistence is not verified)."
+            } else {
+                "Keep band/mode after reboot: OFF. The saved policy is kept but is not re-applied at boot."
+            }
+        } else {
+            "UCI write did not read back the requested value"
+        }
+    })
+}
+
 // #### Explanation: reboot / power off from Quick Actions. The command runs
 // detached so the reply reaches the browser before the device goes down.
 fn power_action(i: &Value) -> Value {
@@ -1447,6 +1500,7 @@ fn main() {
                                       "low_battery_shutdown_enabled": true, "shutdown_pct": 1 },
                 "set_allowed_bands": { "bands": [] },
                 "set_network_mode": { "preset": "s", "confirmation": "s" },
+                "set_radio_policy": { "reapply_boot": true, "confirmation": "s" },
                 "power_action": { "action": "s", "confirmation": "s" }
             })
         ),
@@ -1465,6 +1519,7 @@ fn main() {
                 Some("switch_sim") => switch_sim(&i),
                 Some("set_airplane") => set_airplane(&i),
                 Some("set_network_mode") => set_network_mode(&i),
+                Some("set_radio_policy") => set_radio_policy(&i),
                 Some("power_action") => power_action(&i),
                 _ => fail("unknown_method"),
             };
@@ -1622,5 +1677,24 @@ Slot [2]:\n\
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].0, "/");
         assert_eq!(rows[0].1, 6022712 * 1024);
+    }
+
+    #[test]
+    fn radio_policy_write_readback_path() {
+        // Confirmation token required; anything else is refused.
+        assert_eq!(radio_policy_value(&json!({"reapply_boot": true})), None);
+        assert_eq!(
+            radio_policy_value(&json!({"reapply_boot": true, "confirmation": "confirm-radio-policy"})),
+            Some("1")
+        );
+        assert_eq!(
+            radio_policy_value(&json!({"reapply_boot": false, "confirmation": "confirm-radio-policy"})),
+            Some("0")
+        );
+        // Non-boolean value is refused.
+        assert_eq!(
+            radio_policy_value(&json!({"reapply_boot": "yes", "confirmation": "confirm-radio-policy"})),
+            None
+        );
     }
 }

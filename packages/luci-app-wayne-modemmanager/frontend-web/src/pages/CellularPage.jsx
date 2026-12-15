@@ -24,6 +24,34 @@ export default function CellularPage({ v, onSim, onSimSlot, busy }) {
   const [bandBusy, setBandBusy] = useState(false);
   const [netBusy, setNetBusy] = useState(false);
   const [netMsg, setNetMsg] = useState('');
+  const [bootReapply, setBootReapply] = useState(() => v.cell.reapplyBoot === true);
+  const [bootBusy, setBootBusy] = useState(false);
+  const [bootMsg, setBootMsg] = useState('');
+
+  // Keep the toggle in sync with the live snapshot: the backend is the arbiter
+  // of the UCI flag, not local optimistic state.
+  useEffect(() => {
+    setBootReapply(v.cell.reapplyBoot === true);
+  }, [v.cell.reapplyBoot]);
+
+  // #### Explanation: the persistence switch writes the UCI flag (the durable
+  // source of intent). The boot helper re-applies it after the modem registers;
+  // modem NV persistence is unverified and is not claimed.
+  const toggleBootReapply = async () => {
+    setBootBusy(true);
+    try {
+      const next = !bootReapply;
+      const r = await callWayneRpc('set_radio_policy', { reapply_boot: next, confirmation: 'confirm-radio-policy' }).catch(() => null);
+      if (r?.ok) {
+        setBootReapply(next);
+        setBootMsg(r.detail || 'Saved.');
+      } else {
+        setBootMsg(`Not saved: ${r?.error || 'RPC failed'}`);
+      }
+    } finally {
+      setBootBusy(false);
+    }
+  };
 
   // #### Explanation: network-mode lock. The backend sets allowed modes and
   // reads the result back from the modem; nothing is claimed before that.
@@ -169,6 +197,31 @@ export default function CellularPage({ v, onSim, onSimSlot, busy }) {
         <p className="text-[13px] text-[#686d76] dark:text-gray-400 mt-3">
           {netMsg || 'Allowed modes are set on the modem and read back; the modem re-registers afterwards. Switching a SIM also re-enables the modem, because ModemManager disables it after a UIM change.'}
         </p>
+
+        {/* Keep band/mode after reboot — the persistence control the owner asked
+            to restore. The UCI flag is the durable source of intent; the boot
+            helper re-applies the saved policy after the modem registers. */}
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-[18px] border border-black/[0.08] dark:border-white/[0.08] bg-black/[0.035] dark:bg-white/[0.06] p-3.5">
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="text-[14px] font-extrabold">Keep band/mode after reboot</span>
+            <span className="text-[12px] text-[#686d76] dark:text-gray-400 leading-snug">
+              When on, the last verified band/mode policy is re-applied at boot after the modem registers.
+              UCI is the durable source of intent; the modem's own NV persistence is not verified.
+            </span>
+            {bootMsg && <span className="text-[12px] font-bold text-brandIndigo dark:text-indigo-300">{bootMsg}</span>}
+          </div>
+          <button
+            role="switch"
+            aria-checked={bootReapply}
+            disabled={bootBusy || busy}
+            onClick={toggleBootReapply}
+            className={`relative shrink-0 w-[52px] h-[30px] rounded-full transition-colors disabled:opacity-50 ${
+              bootReapply ? 'bg-brandGreen' : 'bg-black/20 dark:bg-white/20'
+            }`}
+          >
+            <span className={`absolute top-[3px] left-[3px] size-6 rounded-full bg-white shadow transition-transform ${bootReapply ? 'translate-x-[22px]' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {/* Band / frequency-range selection */}

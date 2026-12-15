@@ -166,6 +166,7 @@ export function buildView(t) {
       simSwitch: typeof d?.cellular?.sim_switch === 'boolean' ? d.cellular.sim_switch : null,
       simAgeS: num(d?.cellular?.sim_cache_age_s),
       networkMode: typeof d?.cellular?.network_mode === 'string' ? d.cellular.network_mode : null,
+      reapplyBoot: typeof d?.cellular?.reapply_boot === 'boolean' ? d.cellular.reapply_boot : null,
     },
 
     wifi: {

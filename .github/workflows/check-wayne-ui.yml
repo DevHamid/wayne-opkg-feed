@@ -52,3 +52,6 @@ jobs:
 
       - name: Gate — radio page renders and keeps its arm/gating rules
         run: node tools/page-sim-radio.js
+
+      - name: Gate — band/mode persistence toggle renders and calls the right endpoint
+        run: node tools/check-persistence-toggle.js

@@ -27,8 +27,8 @@ permissions:
 env:
   PKG: luci-app-wayne-modemmanager
   PKG_DIR: packages/luci-app-wayne-modemmanager
-  IPK_VERSION: 1.3.4-r2
-  APK_VERSION: 1.3.4-r2
+  IPK_VERSION: 1.3.5-r1
+  APK_VERSION: 1.3.5-r1
   NODE_MAJOR: '26'
   RUST_CHANNEL: stable
   RUST_TARGET: aarch64-unknown-linux-musl
@@ -90,6 +90,10 @@ jobs:
           test -f "$B" || { echo "::error::vite produced no dist/app.js"; exit 1; }
           for marker in sidebar-hamburger sidebar-toggle-btn; do
             grep -q "$marker" "$B" || { echo "::error::dist/app.js is missing '$marker' — the frontend source and the bundle disagree"; exit 1; }
+          done
+          # The band/mode persistence toggle must survive the build.
+          for marker in set_radio_policy confirm-radio-policy "Keep band/mode after reboot"; do
+            grep -qF "$marker" "$B" || { echo "::error::dist/app.js is missing persistence-toggle '$marker'"; exit 1; }
           done
           echo "bundle $(wc -c < "$B") B carries the theme controls"
           # The SIM switch must keep its rollback: a slot whose USIM never
@@ -168,6 +172,9 @@ jobs:
           B="feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
           for marker in sidebar-hamburger sidebar-toggle-btn; do
             grep -q "$marker" "$B" || { echo "::error::packaged bundle is missing '$marker'"; exit 1; }
+          done
+          for marker in set_radio_policy confirm-radio-policy "Keep band/mode after reboot"; do
+            grep -qF "$marker" "$B" || { echo "::error::packaged bundle is missing persistence-toggle '$marker'"; exit 1; }
           done
           echo "packaged bundle $(wc -c < "$B") B verified (from $A)"
 
@@ -329,6 +336,9 @@ jobs:
           B="feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
           for marker in sidebar-hamburger sidebar-toggle-btn; do
             grep -q "$marker" "$B" || { echo "::error::packaged bundle is missing '$marker'"; exit 1; }
+          done
+          for marker in set_radio_policy confirm-radio-policy "Keep band/mode after reboot"; do
+            grep -qF "$marker" "$B" || { echo "::error::packaged bundle is missing persistence-toggle '$marker'"; exit 1; }
           done
           echo "packaged bundle $(wc -c < "$B") B verified (from $A)"
 

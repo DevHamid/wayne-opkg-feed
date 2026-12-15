@@ -56,8 +56,17 @@ Where a node does not exist the field is `null`; a refused write returns
 
 ubus object `wayne.telemetry` (rpcd plugin): `get_all`, `get_bands`,
 `get_power_policy`, `get_usage`, `set_flash`, `switch_sim`, `set_airplane`,
-`set_power_policy`, `set_allowed_bands` — all implemented; there is no
+`set_power_policy`, `set_allowed_bands`, `set_network_mode`, `set_radio_policy`,
+`power_action` — all implemented; there is no
 `not_implemented` fallback left.
+
+`set_radio_policy` is the band/mode persistence control. It writes the UCI flag
+`wayne-radio.main.reapply_boot` (0|1) with the `confirm-radio-policy` token,
+commits the config, and reads the value back in the response. `get_all` exposes
+the same flag as `cellular.reapply_boot`. The durable source of intent is UCI;
+the device-qualified boot helper `/usr/lib/wayne/wayne-radio-boot` honours the
+flag at preconnect and re-applies the saved policy after the modem registers. The
+modem's own NV persistence is unverified and is not claimed.
 
 ## 4. Build
 #### Explanation
