@@ -139,13 +139,19 @@ jobs:
           # The SDK packages the checkout, not the app job's working tree, so the
           # built bundle has to be copied in. Without this the ROM ships whatever
           # files/ held in git — a bundle that can be months stale.
-          install -D -m 0644 payload/app.js "feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
-          install -D -m 0755 payload/wayne.telemetry "feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
+          # upload-artifact keeps the tree below the common prefix, so locate the
+          # two payload files instead of assuming a flat layout.
+          A=$(find payload -name app.js -type f | head -1)
+          T=$(find payload -name wayne.telemetry -type f | head -1)
+          test -n "$A" || { echo "::error::app.js missing from wayne-app-payload"; exit 1; }
+          test -n "$T" || { echo "::error::wayne.telemetry missing from wayne-app-payload"; exit 1; }
+          install -D -m 0644 "$A" "feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
+          install -D -m 0755 "$T" "feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
           B="feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
           for marker in sidebar-hamburger sidebar-toggle-btn; do
             grep -q "$marker" "$B" || { echo "::error::packaged bundle is missing '$marker'"; exit 1; }
           done
-          echo "packaged bundle $(wc -c < "$B") B verified"
+          echo "packaged bundle $(wc -c < "$B") B verified (from $A)"
 
       - name: Free disk space
         run: |
@@ -294,13 +300,17 @@ jobs:
           # The SDK packages the checkout, not the app job's working tree, so the
           # built bundle has to be copied in. Without this the ROM ships whatever
           # files/ held in git — a bundle that can be months stale.
-          install -D -m 0644 payload/app.js "feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
-          install -D -m 0755 payload/wayne.telemetry "feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
+          A=$(find payload -name app.js -type f | head -1)
+          T=$(find payload -name wayne.telemetry -type f | head -1)
+          test -n "$A" || { echo "::error::app.js missing from wayne-app-payload"; exit 1; }
+          test -n "$T" || { echo "::error::wayne.telemetry missing from wayne-app-payload"; exit 1; }
+          install -D -m 0644 "$A" "feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
+          install -D -m 0755 "$T" "feed/${PKG_DIR}/files/usr/libexec/rpcd/wayne.telemetry"
           B="feed/${PKG_DIR}/files/www/luci-static/resources/wayne-dash/app.js"
           for marker in sidebar-hamburger sidebar-toggle-btn; do
             grep -q "$marker" "$B" || { echo "::error::packaged bundle is missing '$marker'"; exit 1; }
           done
-          echo "packaged bundle $(wc -c < "$B") B verified"
+          echo "packaged bundle $(wc -c < "$B") B verified (from $A)"
 
       - name: Free disk space
         run: |
