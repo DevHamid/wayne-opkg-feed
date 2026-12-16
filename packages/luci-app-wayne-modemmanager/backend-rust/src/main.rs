@@ -684,25 +684,52 @@ fn ensure_mm_started() -> bool {
 //   3. wait (bounded) for MM to expose a modem object.
 // If any prerequisite or step cannot be satisfied, return Err(...) and the
 // caller reports `modem_needs_cold_reboot` instead of claiming success.
-// #### Explanation: after a crashed Q6 the modem-boot driver can still hold the
-// subsystem in a booted state, so a bare write of `1` is a no-op and the modem
-// never comes back. Drop it first, confirm it left `online`, then boot again.
-// Both writes are best-effort; the poll afterwards is what decides success.
+// #### Explanation: the Q6 can be left in DMS `shutting-down` after a failed SIM
+// switch or an IPA/Q6 crash. Every other service then answers error 48/49, the
+// readiness gate polls until it expires, ModemManager is never started, and the
+// modem reads as gone until the phone is power-cycled. Setting the operating
+// mode back to online is the one step that recovers it in place; verified on the
+// device 2026-12-16 (`shutting-down` -> `online`, then netifd reported "modem
+// available" with no reboot).
+fn dms_mode() -> Option<String> {
+    let out = run_t("qmicli", &["-d", "qrtr://0", "--dms-get-operating-mode"], 8000)?;
+    out.split('\'').nth(1).map(String::from)
+}
+// Pure decision, tested offline: anything that is not `online` needs the set.
+fn dms_needs_online(mode: Option<&str>) -> bool {
+    !matches!(mode, Some("online"))
+}
+fn dms_revive() -> bool {
+    if !dms_needs_online(dms_mode().as_deref()) {
+        return true;
+    }
+    run_t(
+        "qmicli",
+        &["-d", "qrtr://0", "--dms-set-operating-mode=online"],
+        8000,
+    )
+    .is_some()
+}
+// #### Explanation: `boot` accepts only "1" and rejects anything else with
+// EINVAL (observed on the device: `echo 0 > boot` -> "Invalid argument"), so a
+// bare write of 1 cannot power-cycle a modem the driver still believes is
+// booted. The driver exposes a dedicated write-only `restart` node for that.
 fn modem_power_cycle() -> bool {
-    if !Path::new(MODEM_BOOT_NODE).exists() {
-        return false;
+    const RESTART: &str = "/sys/class/modem-boot/modem0/restart";
+    if Path::new(RESTART).exists() && fs::write(RESTART, "1").is_ok() {
+        return true;
     }
-    let _ = fs::write(MODEM_BOOT_NODE, "0");
-    let mut i = 0;
-    while modem_online() && i < 12 {
-        thread::sleep(Duration::from_millis(500));
-        i += 1;
+    if Path::new(MODEM_BOOT_NODE).exists() {
+        let _ = fs::write(MODEM_BOOT_NODE, "1");
+        return true;
     }
-    let _ = fs::write(MODEM_BOOT_NODE, "1");
-    true
+    false
 }
 fn recover_modem() -> Result<(), &'static str> {
-    if !modem_online() {
+    // A shut-down Q6 is not a PIL problem: it still answers QMI and only needs
+    // the operating mode set back to online. Only when that fails is a subsystem
+    // restart justified.
+    if !dms_revive() {
         if !modem_power_cycle() && !modem_recovery_possible(false) {
             return Err("modem_needs_cold_reboot");
         }
@@ -714,6 +741,7 @@ fn recover_modem() -> Result<(), &'static str> {
         if !modem_online() {
             return Err("modem_needs_cold_reboot");
         }
+        let _ = dms_revive();
     }
     let ok = if Path::new(DPM_INIT).exists() {
         let _ = run(DPM_INIT, &["start"]);
@@ -1319,6 +1347,9 @@ fn spawn_recovery() {
 }
 fn switch_sim(i: &Value) -> Value {
     let out = switch_sim_inner(i);
+    // The UIM move leaves the Q6 in DMS shutting-down on failure; MM --enable
+    // alone then never brings it back (reported as modem_reenable_failed).
+    let _ = dms_revive();
     let back = modem_enable();
     if !back {
         spawn_recovery();
@@ -1563,8 +1594,15 @@ fn set_airplane(i: &Value) -> Value {
         return fail("no_airplane_state");
     };
     let mut errors: Vec<String> = Vec::new();
-    if saved["modem"].as_bool() == Some(true) && run("mmcli", &["-m", "any", "--enable"]).is_none() {
-        errors.push("modem_enable_failed".into());
+    if saved["modem"].as_bool() == Some(true) {
+        // MM `--enable` cannot revive a Q6 that MM itself left in DMS
+        // `shutting-down`/`low-power`; that is the reported `modem_reenable_failed`
+        // and it left the phone with no modem until a power cycle. Put the
+        // operating mode back to online first, then ask MM to enable.
+        let _ = dms_revive();
+        if run("mmcli", &["-m", "any", "--enable"]).is_none() {
+            errors.push("modem_enable_failed".into());
+        }
     }
     for r in saved["radios"].as_array().cloned().unwrap_or_default() {
         if let Some(name) = r["name"].as_str() {
@@ -1957,6 +1995,18 @@ Slot [2]:\n\
     fn recovery_declares_cold_reboot_when_no_paths() {
         // No modem-boot node and no rmtfs: no safe in-place recovery.
         assert!(!modem_recovery_possible(false));
+    }
+
+    #[test]
+    fn dms_revive_is_needed_for_every_mode_but_online() {
+        // The Q6 that killed the modem answered 'shutting-down'; MM cannot
+        // recover that on its own, so the setter must run.
+        assert!(dms_needs_online(Some("shutting-down")));
+        assert!(dms_needs_online(Some("low-power")));
+        assert!(dms_needs_online(Some("offline")));
+        assert!(dms_needs_online(Some("persisting")));
+        assert!(dms_needs_online(None), "unreadable mode must be retried");
+        assert!(!dms_needs_online(Some("online")));
     }
 
     #[test]
