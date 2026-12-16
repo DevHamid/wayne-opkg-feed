@@ -16,9 +16,9 @@ use std::{
     env, fs,
     io::{self, Read},
     path::Path,
-    process::Command,
+    process::{Command, Stdio},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 // #### Explanation: power supply nodes. `battery` is the physical pack; `usb` is
@@ -88,12 +88,53 @@ fn bat(n: &str) -> Option<i64> {
 fn flag(p: &str) -> Option<bool> {
     read(p).map(|s| s == "1")
 }
-fn run(bin: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(bin).args(args).output().ok()?;
-    if !o.status.success() {
+// #### Explanation: every shell-out is bounded. `mmcli` and `qmicli` block for as
+// long as ModemManager waits on the modem, and this binary is an rpcd exec
+// plugin: one child that never returns stalls the whole `wayne.telemetry` ubus
+// object, so the dashboard renders "wayne.telemetry did not answer" on every
+// page while a dead modem is being probed. A child that misses its deadline is
+// killed and reported as "no value", which the UI already knows how to show.
+fn run_bounded(bin: &str, args: &[&str], ms: u64) -> Option<String> {
+    let mut child = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let deadline = Instant::now() + Duration::from_millis(ms);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => break None,
+        }
+    }?;
+    let mut buf = String::new();
+    let _ = out.read_to_string(&mut buf);
+    if !status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+    Some(buf.trim().to_string())
+}
+// Default budget for a helper that reads sysfs or uci.
+const RUN_MS: u64 = 4000;
+// ModemManager and qmicli answer or hang; 3 s is long enough for a healthy
+// modem and short enough that a dead one cannot stall a poll.
+const MM_MS: u64 = 3000;
+fn run(bin: &str, args: &[&str]) -> Option<String> {
+    run_bounded(bin, args, RUN_MS)
+}
+fn run_t(bin: &str, args: &[&str], ms: u64) -> Option<String> {
+    run_bounded(bin, args, ms)
 }
 fn run_json(bin: &str, args: &[&str]) -> Option<Value> {
     serde_json::from_str(&run(bin, args)?).ok()
@@ -106,7 +147,7 @@ fn write_checked(p: &str, v: &str) -> bool {
 fn mm(args: &[&str]) -> Option<Value> {
     let mut a = vec!["-m", "any", "-J"];
     a.extend_from_slice(args);
-    run_json("mmcli", &a)
+    serde_json::from_str(&run_t("mmcli", &a, MM_MS)?).ok()
 }
 fn mm_num(v: &Option<Value>, path: &str) -> Option<f64> {
     let n = v.as_ref()?.pointer(path)?;
@@ -643,11 +684,26 @@ fn ensure_mm_started() -> bool {
 //   3. wait (bounded) for MM to expose a modem object.
 // If any prerequisite or step cannot be satisfied, return Err(...) and the
 // caller reports `modem_needs_cold_reboot` instead of claiming success.
+// #### Explanation: after a crashed Q6 the modem-boot driver can still hold the
+// subsystem in a booted state, so a bare write of `1` is a no-op and the modem
+// never comes back. Drop it first, confirm it left `online`, then boot again.
+// Both writes are best-effort; the poll afterwards is what decides success.
+fn modem_power_cycle() -> bool {
+    if !Path::new(MODEM_BOOT_NODE).exists() {
+        return false;
+    }
+    let _ = fs::write(MODEM_BOOT_NODE, "0");
+    let mut i = 0;
+    while modem_online() && i < 12 {
+        thread::sleep(Duration::from_millis(500));
+        i += 1;
+    }
+    let _ = fs::write(MODEM_BOOT_NODE, "1");
+    true
+}
 fn recover_modem() -> Result<(), &'static str> {
     if !modem_online() {
-        if Path::new(MODEM_BOOT_NODE).exists() {
-            let _ = fs::write(MODEM_BOOT_NODE, "1");
-        } else if !modem_recovery_possible(false) {
+        if !modem_power_cycle() && !modem_recovery_possible(false) {
             return Err("modem_needs_cold_reboot");
         }
         let mut i = 0;
@@ -863,8 +919,13 @@ fn sim_switch_capability(modem: &Option<Value>) -> (Option<i64>, bool, Option<f6
 
 // #### Explanation: everything the UI polls. Only real reads; a missing node is null.
 fn get_all() -> Value {
-    let sig = mm(&["--signal-get"]);
-    let modem = mm(&[]);
+    // A modem that is not online cannot answer QMI, so skip the ModemManager and
+    // qmicli probes instead of spending the whole poll budget inside three-second
+    // timeouts. `cellular.available=false` tells the UI the sample is empty
+    // rather than letting the call time out and read as "did not answer".
+    let modem_up = modem_online();
+    let sig = if modem_up { mm(&["--signal-get"]) } else { None };
+    let modem = if modem_up { mm(&[]) } else { None };
     let mut rsrp = mm_num(&sig, "/modem/signal/lte/rsrp");
     let mut rsrq = mm_num(&sig, "/modem/signal/lte/rsrq");
     let mut rssi = mm_num(&sig, "/modem/signal/lte/rssi");
@@ -943,6 +1004,8 @@ fn get_all() -> Value {
         "bluetooth": { "supported": bt_supported, "enabled": bt_enabled },
         "airplane": { "requested": airplane_requested, "verified": airplane_verified },
         "cellular": {
+            "available": modem_up,
+            "stale": !modem_up,
             "signal": {
                 "rsrp": rsrp, "rsrq": rsrq, "rssi": rssi, "snr": snr,
                 "pct": sig_pct, "source": if source == "none" { Value::Null } else { json!(source) }
@@ -1240,14 +1303,30 @@ fn modem_enable() -> bool {
 // reported "no network at all": the switch left the modem down, airplane mode
 // then saved modem:false, and turning airplane off restored nothing. Always
 // re-enable, then report the switch result honestly.
+// #### Explanation: the re-enable is bounded, and a failure starts the recovery
+// in the background instead of handing the user a manual reboot. `mmcli --enable`
+// cannot succeed in-process when the Q6 is gone; the recovery path reloads the
+// modem subsystem, which takes tens of seconds and must never run inside an rpcd
+// call (it would stall every other telemetry method).
+fn spawn_recovery() {
+    let _ = Command::new("sh")
+        .arg("-c")
+        .arg("/usr/libexec/rpcd/wayne.telemetry recover >/dev/null 2>&1 &")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
 fn switch_sim(i: &Value) -> Value {
     let out = switch_sim_inner(i);
     let back = modem_enable();
     if !back {
+        spawn_recovery();
         return json!({
             "ok": false,
             "error": "modem_reenable_failed",
-            "detail": "The SIM mapping was attempted but the modem did not come back. Toggle the modem or reboot.",
+            "detail": "The SIM mapping was attempted but the modem did not come back. Recovery is running in the background and the modem should return within a minute.",
+            "recovery": "background",
             "switch": out
         });
     }
@@ -1618,6 +1697,12 @@ fn main() {
     match a.first().map(String::as_str) {
         Some("daemon") => daemon(),
         Some("restore") => restore(),
+        // Detached recovery: reload the modem subsystem and re-arm ModemManager
+        // after a switch left the modem down. Started by switch_sim, never by an
+        // rpcd call, so its long waits cannot stall the ubus object.
+        Some("recover") => {
+            let _ = recover_modem();
+        }
         Some("list") => println!(
             "{}",
             json!({
@@ -1657,7 +1742,7 @@ fn main() {
             };
             println!("{out}");
         }
-        _ => eprintln!("usage: list | call <method> | daemon | restore"),
+        _ => eprintln!("usage: list | call <method> | daemon | restore | recover"),
     }
 }
 
@@ -1872,5 +1957,31 @@ Slot [2]:\n\
     fn recovery_declares_cold_reboot_when_no_paths() {
         // No modem-boot node and no rmtfs: no safe in-place recovery.
         assert!(!modem_recovery_possible(false));
+    }
+
+    #[test]
+    fn run_bounded_returns_output_of_a_fast_helper() {
+        let out = run_bounded("sh", &["-c", "echo hello"], 2000);
+        assert_eq!(out.as_deref(), Some("hello"));
+    }
+
+    #[test]
+    fn run_bounded_kills_a_child_that_misses_its_deadline() {
+        // This is the whole point of the helper: `mmcli` on a dead modem blocks
+        // forever, and an unbounded child stalls the ubus object so every page
+        // reads "wayne.telemetry did not answer".
+        let started = Instant::now();
+        let out = run_bounded("sh", &["-c", "sleep 30; echo late"], 300);
+        let took = started.elapsed();
+        assert!(out.is_none(), "a timed-out helper must report no value");
+        assert!(
+            took < Duration::from_secs(3),
+            "the timeout must actually bound the wait, took {took:?}"
+        );
+    }
+
+    #[test]
+    fn run_bounded_reports_nothing_for_a_failing_helper() {
+        assert!(run_bounded("sh", &["-c", "exit 7"], 2000).is_none());
     }
 }
