@@ -60,6 +60,7 @@ jobs:
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
           # install the lib explicitly so it lands in package/feeds/packages/libs/
+          ./scripts/feeds install base packages
           ./scripts/feeds install libqrtr-glib
           echo '--- find qrtr under package/feeds ---'
           find package/feeds -iname '*qrtr*' -print
@@ -74,17 +75,16 @@ jobs:
         run: |
           set -e
           cd "${SDK_DIR}"
-          # The build target is the feeds symlink under package/feeds/packages/.
-          # Locate the libqrtr-glib recipe that `make` will build: the feeds
-          # symlink dir that directly holds Makefile (may be .../libqrtr-glib
-          # or .../libs/libqrtr-glib).
-          PKG=$(find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
-          if [ -z "${PKG}" ]; then
-            PKG=$(find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
-          fi
-          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
+          # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
+          # package/feeds/<...> symlink resolves to at build time.
+          PKG=$(find feeds/packages -iname libqrtr-glib -type d -print -quit)
+          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib build target (relative): ${PKG}"
+          echo "libqrtr-glib source (relative): ${PKG}"
+          BUILD_PKG=$(find package/feeds -iname libqrtr-glib -print -quit)
+          test -n "${BUILD_PKG}" || { echo "::error::libqrtr-glib build symlink not found under package/feeds"; exit 1; }
+          echo "BUILD_PKG=${BUILD_PKG}" >> "$GITHUB_ENV"
+          echo "build target (relative): ${BUILD_PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
@@ -110,7 +110,7 @@ jobs:
         run: |
           cd "${SDK_DIR}"
           echo "compiling PKG=${PKG}"
-          make "${PKG}/compile" -j"$(nproc)" ||           make "${PKG}/compile" -j1 V=s
+          make "${BUILD_PKG}/compile" -j"$(nproc)" ||           make "${BUILD_PKG}/compile" -j1 V=s
           echo "--- produced ipks ---"
           find bin/packages -name 'libqrtr-glib*.ipk' -print
 
@@ -180,6 +180,7 @@ jobs:
         run: |
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
+          ./scripts/feeds install base packages
           ./scripts/feeds install libqrtr-glib
           echo '--- find qrtr under package/feeds ---'
           find package/feeds -iname '*qrtr*' -print
@@ -193,16 +194,16 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          # Locate the libqrtr-glib recipe that `make` will build: the feeds
-          # symlink dir that directly holds Makefile (may be .../libqrtr-glib
-          # or .../libs/libqrtr-glib).
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
-          if [ -z "${PKG}" ]; then
-            PKG=$(cd "${SDK_DIR}" && find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
-          fi
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
+          # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
+          # package/feeds/<...> symlink resolves to at build time.
+          PKG=$(cd "${SDK_DIR}" && find feeds/packages -iname libqrtr-glib -type d -print -quit)
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib build target (relative): ${PKG}"
+          echo "libqrtr-glib source (relative): ${PKG}"
+          BUILD_PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
+          test -n "${BUILD_PKG}" || { echo "::error::libqrtr-glib build symlink not found under package/feeds"; exit 1; }
+          echo "BUILD_PKG=${BUILD_PKG}" >> "$GITHUB_ENV"
+          echo "build target (relative): ${BUILD_PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
@@ -228,7 +229,7 @@ jobs:
         run: |
           cd "${SDK_DIR}"
           echo "compiling PKG=${PKG}"
-          make "${PKG}/compile" -j"$(nproc)" ||           make "${PKG}/compile" -j1 V=s
+          make "${BUILD_PKG}/compile" -j"$(nproc)" ||           make "${BUILD_PKG}/compile" -j1 V=s
           echo "--- produced apks ---"
           find bin/packages -name 'libqrtr-glib*.apk' -print
 

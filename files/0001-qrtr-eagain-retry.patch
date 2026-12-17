@@ -59,7 +59,9 @@
 +            }
 +
 +            if (errno != EAGAIN && errno != EWOULDBLOCK)
-+                break E            /* The send would block.  Wait for send capacity (POLLOUT) with
++                break;
++
++            /* The send would block.  Wait for send capacity (POLLOUT) with
 +             * an exponentially-growing bounded backoff between attempts. */
 +            pfd.fd = fd;
 +            pfd.events = POLLOUT;
