@@ -205,6 +205,18 @@ jobs:
           ls -la package/feeds/packages/libs/ 2>/dev/null | grep -i qrtr || echo '(not under libs)'
           test -n "$(find package/feeds -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
+      - name: Pin libffi to working openwrt-24.10 Makefile
+        run: |
+          set -e
+          LIBFFI_MK="${SDK_DIR}/feeds/packages/libs/libffi/Makefile"
+          echo "--- SDK libffi Makefile BEFORE (fficonfig refs) ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none)"
+          curl -sSL -o "${LIBFFI_MK}" \
+            "https://raw.githubusercontent.com/openwrt/packages/openwrt-24.10/libs/libffi/Makefile"
+          echo "--- SDK libffi Makefile AFTER ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none - good)"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${LIBFFI_MK}"
+
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
