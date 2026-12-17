@@ -78,6 +78,8 @@ jobs:
           ls -la "${PKG}/patches/"
 
       - name: defconfig (enable libqrtr-glib)
+        env:
+          FORCE: "1"
         run: |
           cd "${SDK_DIR}"
           cat > .config <<EOF
@@ -142,8 +144,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch fakeroot
           mkdir -p "$RUNNER_TEMP/sbin"
-          curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://gitlab.alpinelinux.org/alpine/apk-tools/-/raw/master/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://raw.githubusercontent.com/archlinux/apk-tools/master/apk.static
-          chmod +x "$RUNNER_TEMP/sbin/apk.static"
+          # apk-tools static binary — try the Alpine aports mirror first, then the
+          # apk-tools repo release tarball.
+          curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://gitlab.alpinelinux.org/alpine/apk-tools/-/raw/v3.0.0_rc1/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://cdn.jsdelivr.net/gh/alpinelinux/apk-tools@v3.0.0_rc1/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://raw.githubusercontent.com/archlinux/apk-tools/v3.0.0_rc1/apk.static
+          test -s "$RUNNER_TEMP/sbin/apk.static" && chmod +x "$RUNNER_TEMP/sbin/apk.static" || { echo "::error::apk.static download failed"; exit 1; }
 
       - name: Download + unpack 25.12 SDK
         run: |
@@ -173,6 +177,8 @@ jobs:
           ls -la "${PKG}/patches/"
 
       - name: defconfig (25 SDK APK output)
+        env:
+          FORCE: "1"
         run: |
           cd "${SDK_DIR}"
           cat > .config <<EOF
