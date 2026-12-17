@@ -276,3 +276,4 @@ jobs:
             git commit -m "ci(sdk): build patched libqrtr-glib (EAGAIN retry) for 25.12"
             git push
           fi
+# trigger rebuild
