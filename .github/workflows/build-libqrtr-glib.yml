@@ -95,7 +95,8 @@ jobs:
       - name: Compile libqrtr-glib
         run: |
           cd "${SDK_DIR}"
-          make package/feeds/packages/libs/libqrtr-glib/compile -j"$(nproc)" ||           make package/feeds/packages/libs/libqrtr-glib/compile -j1 V=s
+          echo "compiling PKG=${PKG}"
+          make "${PKG}/compile" -j"$(nproc)" ||           make "${PKG}/compile" -j1 V=s
           echo "--- produced ipks ---"
           find bin/packages -name 'libqrtr-glib*.ipk' -print
 
@@ -199,7 +200,8 @@ jobs:
       - name: Compile libqrtr-glib (APK)
         run: |
           cd "${SDK_DIR}"
-          make package/feeds/packages/libs/libqrtr-glib/compile -j"$(nproc)" ||           make package/feeds/packages/libs/libqrtr-glib/compile -j1 V=s
+          echo "compiling PKG=${PKG}"
+          make "${PKG}/compile" -j"$(nproc)" ||           make "${PKG}/compile" -j1 V=s
           echo "--- produced apks ---"
           find bin/packages -name 'libqrtr-glib*.apk' -print
 
