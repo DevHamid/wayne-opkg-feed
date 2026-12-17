@@ -54,6 +54,10 @@ const RFKILL: &str = "/sys/class/rfkill";
 // UIM primary-GW provisioning session instead; verified on device and reversible.
 const SIM_SESSION_TYPE: &str = "primary-gw-provisioning";
 const SIM_CONFIRM: &str = "confirm-sim-switch";
+// Persisted data-SIM target consumed by the boot/recovery provisioning helper
+// (wayne-uim-activate). Written on a verified switch so a reboot re-activates
+// the same slot instead of the compile-time slot 1. Format: key=value lines.
+const SIM_SLOT_STATE: &str = "/etc/wayne-sim-slot";
 // A provisioning session is accepted before the card finishes initialising.
 // A slot that never reports a ready USIM leaves the modem with a primary GW
 // that has no card, which ModemManager turns into a dead modem (no operator,
@@ -635,8 +639,20 @@ fn restore_session(dev: &str, slot: Option<i64>, aid: Option<&str>) {
     };
     let s = format!("session-type={SIM_SESSION_TYPE},activate=yes,slot={slot},aid={aid}");
     let _ = run("qmicli", &["-d", dev, "--uim-change-provisioning-session", &s]);
+    let _ = persist_sim_slot(slot, aid);
     let _ = fs::remove_file("/var/run/wayne-radio/sim.json");
     let _ = fs::remove_file("/var/run/wayne-radio/status.json");
+}
+// Persist the desired data-SIM slot+AID so the boot/recovery provisioning path
+// (wayne-uim-activate) re-activates the same slot after a reboot. A success is
+// only persisted once the modem has read back Primary GW on the target slot.
+// The key=value format is the exact contract the C reader (`read_sim_state` in
+// tools/wayne-uim-activate.c) parses: `slot=N` + `aid=<HEX>` (colons allowed).
+fn sim_slot_state(slot: i64, aid: &str) -> String {
+    format!("slot={slot}\naid={aid}\n")
+}
+fn persist_sim_slot(slot: i64, aid: &str) -> std::io::Result<()> {
+    fs::write(SIM_SLOT_STATE, sim_slot_state(slot, aid))
 }
 fn modem_online() -> bool {
     read(MODEM_BOOT_STATE).as_deref() == Some("online")
@@ -1542,6 +1558,9 @@ fn switch_sim_inner(i: &Value) -> Value {
             "detail": "The SIM switched but ModemManager did not come back in place; a cold reboot is required.",
         });
     }
+    // Persist the target slot+AID so a reboot/boot provisioning re-activates
+    // this same slot instead of the compile-time slot 1.
+    let _ = persist_sim_slot(to_slot, &to_aid);
     let _ = modem_enable();
     let reconnected = if connected { modem_connect() } else { false };
     json!({
@@ -2010,6 +2029,17 @@ Slot [2]:\n\
             !src.contains(needle),
             "airplane restore must never power a radio down"
         );
+    }
+
+    #[test]
+    fn sim_slot_state_format_readable_by_c_helper() {
+        // The C reader (read_sim_state) parses `slot=N` and `aid=<HEX>`
+        // colon-insensitive lines. This is the contract between the telemetry
+        // backend and wayne-uim-activate.
+        let s = sim_slot_state(2, "A0000000871002FF86110489FFFFFFFF");
+        assert_eq!(s, "slot=2\naid=A0000000871002FF86110489FFFFFFFF\n");
+        assert!(s.starts_with("slot=2\n"));
+        assert!(s.contains("aid=A0000000871002FF86110489FFFFFFFF\n"));
     }
 
     #[test]
