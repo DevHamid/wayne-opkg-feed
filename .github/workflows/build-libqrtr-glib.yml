@@ -66,8 +66,14 @@ jobs:
         run: |
           set -e
           # The build target is the feeds symlink under package/feeds/packages/.
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
+          # Locate the libqrtr-glib recipe that `make` will build: the feeds
+          # symlink dir that directly holds Makefile (may be .../libqrtr-glib
+          # or .../libs/libqrtr-glib).
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
+          if [ -z "${PKG}" ]; then
+            PKG=$(cd "${SDK_DIR}" && find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
+          fi
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib build target (relative): ${PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
@@ -172,8 +178,14 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
+          # Locate the libqrtr-glib recipe that `make` will build: the feeds
+          # symlink dir that directly holds Makefile (may be .../libqrtr-glib
+          # or .../libs/libqrtr-glib).
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
+          if [ -z "${PKG}" ]; then
+            PKG=$(cd "${SDK_DIR}" && find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
+          fi
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib build target (relative): ${PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
