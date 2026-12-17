@@ -85,11 +85,14 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
+          echo "cwd=$(pwd)"
+          echo "SDK_DIR=${SDK_DIR}"
+          ls -d "${SDK_DIR}" 2>&1 || true
           cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
           PKG=$(find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h\n' | head -1)
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
+          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
           BUILD_PKG=$(find package/feeds -iname libqrtr-glib -print -quit)
@@ -205,19 +208,22 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
+          echo "cwd=$(pwd)"
+          echo "SDK_DIR=${SDK_DIR}"
+          ls -d "${SDK_DIR}" 2>&1 || true
           cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
-          PKG=$(cd "${SDK_DIR}" && find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h\n' | head -1)
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
+          PKG=$(find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h\n' | head -1)
+          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
-          BUILD_PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
+          BUILD_PKG=$(find package/feeds -iname libqrtr-glib -print -quit)
           test -n "${BUILD_PKG}" || { echo "::error::libqrtr-glib build symlink not found under package/feeds"; exit 1; }
           echo "BUILD_PKG=${BUILD_PKG}" >> "$GITHUB_ENV"
           echo "build target (relative): ${BUILD_PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
-          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
           mkdir -p "${PKG}/patches"
           cp "${{ github.workspace }}/feed/files/0001-qrtr-eagain-retry.patch" "${PKG}/patches/0001-qrtr-eagain-retry.patch"
