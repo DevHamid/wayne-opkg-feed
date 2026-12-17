@@ -88,8 +88,7 @@ jobs:
           cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
-          PKG=$(find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h
-' | head -1)
+          PKG=$(find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h\n' | head -1)
           test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
@@ -209,8 +208,7 @@ jobs:
           cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
-          PKG=$(cd "${SDK_DIR}" && find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h
-' | head -1)
+          PKG=$(cd "${SDK_DIR}" && find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h\n' | head -1)
           test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
