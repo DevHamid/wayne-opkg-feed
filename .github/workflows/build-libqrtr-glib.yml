@@ -65,14 +65,11 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          PKG="package/feeds/packages/libs/libqrtr-glib"
-          if [ ! -d "${SDK_DIR}/${PKG}" ]; then
-            PKG_ABS=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
-            PKG="${PKG_ABS#"${SDK_DIR}"/}"
-          fi
+          # The build target is the feeds symlink under package/feeds/packages/.
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib | head -1)
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib at (relative): ${PKG}"
-          test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::no Makefile at ${SDK_DIR}/${PKG}"; exit 1; }
+          echo "libqrtr-glib build target (relative): ${PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
@@ -175,11 +172,10 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          PKG_ABS=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
-          PKG="${PKG_ABS#"${SDK_DIR}"/}"
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib | head -1)
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib at (relative): ${PKG}"
-          test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::no Makefile at ${SDK_DIR}/${PKG}"; exit 1; }
+          echo "libqrtr-glib build target (relative): ${PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
