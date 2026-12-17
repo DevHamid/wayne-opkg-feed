@@ -1326,6 +1326,34 @@ fn modem_enable() -> bool {
     run("mmcli", &["-m", "any", "--enable"]).is_some()
 }
 
+// #### Explanation: after a UIM provisioning move the Q6 can sit in DMS
+// 'shutting-down' for tens of seconds. A single `mmcli --enable` then fails,
+// switch_sim() reported modem_reenable_failed, and the background recovery
+// re-ran the boot gate, which activates slot 1 unconditionally — so the switch
+// silently reverted to the original SIM (observed on device 2026-12-17:
+// switch said "moved to slot 2 ... verified", then Primary GW was back on
+// slot 1 after recovery). Retry with a bounded loop and re-arm DMS between
+// attempts, and only declare failure once the modem object really is gone.
+fn modem_enable_retry(attempts: u32) -> bool {
+    for n in 0..attempts {
+        let _ = dms_revive();
+        let _ = run("mmcli", &["-m", "any", "--enable"]);
+        if let Some(m) = mm(&[]) {
+            let state = m
+                .pointer("/modem/generic/state")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if matches!(state, "enabled" | "searching" | "registered" | "connected") {
+                return true;
+            }
+        }
+        if n + 1 < attempts {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }
+    false
+}
+
 // #### Explanation: ModemManager leaves the modem 'disabled' after a UIM
 // provisioning change, and also after a refused one. That is what produced the
 // reported "no network at all": the switch left the modem down, airplane mode
@@ -1347,10 +1375,10 @@ fn spawn_recovery() {
 }
 fn switch_sim(i: &Value) -> Value {
     let out = switch_sim_inner(i);
-    // The UIM move leaves the Q6 in DMS shutting-down on failure; MM --enable
-    // alone then never brings it back (reported as modem_reenable_failed).
-    let _ = dms_revive();
-    let back = modem_enable();
+    // The UIM move leaves the Q6 in DMS shutting-down; a single --enable is not
+    // enough. Retry with DMS re-arm so the recovery path (which re-activates
+    // slot 1 and would silently undo the switch) stays a last resort.
+    let back = modem_enable_retry(8);
     if !back {
         spawn_recovery();
         return json!({
@@ -1361,6 +1389,9 @@ fn switch_sim(i: &Value) -> Value {
             "switch": out
         });
     }
+    // Re-drive netifd so mobile data comes back on the new SIM without the user
+    // having to toggle anything.
+    let _ = run("ubus", &["call", "network.interface.wwan", "up"]);
     out
 }
 
