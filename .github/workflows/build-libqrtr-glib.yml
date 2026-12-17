@@ -1,0 +1,222 @@
+name: Build patched libqrtr-glib (EAGAIN retry) for 24.10 + 25.12
+
+# Builds libqrtr-glib 1.2.2 with a bounded EAGAIN/poll retry in
+# qrtr_client_send() so the persistent qmi-proxy QRTR socket survives the
+# ModemManager probe burst instead of dying with an EAGAIN crash loop.
+#
+# Produces:
+#   - 24.10 .ipk -> aarch64_generic/ (opkg lane) -> index.yml regen
+#   - 25.12 APK -> apk/25.12/aarch64_generic/ -> lane index regen
+#
+# The override feed is listed FIRST in assemble-2410.py PKG_REPOS, so the
+# patched libqrtr-glib shadows stock; qmi-proxy links libqrtr-glib.so at
+# runtime, so no libqmi/qmi-utils rebuild is required.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MM_VER_2410: 24.10.4
+  TARGET: armsr/armv8
+  SDK_FILE_2410: immortalwrt-sdk-24.10.4-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+  SDK_VER_2512: 25.12.1
+  SDK_FILE_2512: immortalwrt-sdk-25.12.1-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+  PKG_DIR: aarch64_generic
+  QRTR_RELEASE: "4"   # bump from stock 3 so the override is distinguishable
+
+jobs:
+  build-2410:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: feed }
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch
+
+      - name: Download + unpack 24.10 SDK
+        run: |
+          BASE="https://downloads.immortalwrt.org/releases/${{ env.MM_VER_2410 }}/targets/${{ env.TARGET }}"
+          curl -sSL -o sdk.tar.zst "${BASE}/${{ env.SDK_FILE_2410 }}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+
+      - name: Update + install feeds (libqrtr-glib lives in packages feed)
+        run: |
+          cd "${SDK_DIR}"
+          ./scripts/feeds update base packages
+          ./scripts/feeds install base packages
+          ls package/feeds/packages/libs/ | grep -i qrtr || echo "qrtr lib not found"
+
+      - name: Apply EAGAIN retry patch + bump release
+        run: |
+          set -e
+          PKG="package/feeds/packages/libs/libqrtr-glib"
+          if [ ! -d "${SDK_DIR}/${PKG}" ]; then
+            PKG=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+          fi
+          echo "PKG=${PKG}" >> "$GITHUB_ENV"
+          echo "libqrtr-glib at: ${PKG}"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
+          grep -E '^PKG_RELEASE' "${PKG}/Makefile"
+          mkdir -p "${PKG}/patches"
+          cp "${{ github.workspace }}/feed/files/0001-qrtr-eagain-retry.patch" "${PKG}/patches/0001-qrtr-eagain-retry.patch"
+          echo "--- staged patch ---"
+          ls -la "${PKG}/patches/"
+
+      - name: defconfig (enable libqrtr-glib)
+        run: |
+          cd "${SDK_DIR}"
+          cat > .config <<EOF
+          CONFIG_TARGET_${TARGET%%/*}=y
+          CONFIG_TARGET_${TARGET%%/*}_${TARGET##*/}=y
+          CONFIG_PACKAGE_libqrtr-glib=y
+          EOF
+          make defconfig
+          grep -E 'CONFIG_PACKAGE_libqrtr-glib' .config
+
+      - name: Compile libqrtr-glib
+        run: |
+          cd "${SDK_DIR}"
+          make package/feeds/packages/libs/libqrtr-glib/compile -j"$(nproc)" ||           make package/feeds/packages/libs/libqrtr-glib/compile -j1 V=s
+          echo "--- produced ipks ---"
+          find bin/packages -name 'libqrtr-glib*.ipk' -print
+
+      - name: Copy ipk into feed prebuilt lane
+        run: |
+          mkdir -p feed/${PKG_DIR}
+          found=0
+          while IFS= read -r f; do
+            cp "$f" feed/${PKG_DIR}/
+            found=1
+            echo "copied $(basename "$f")"
+          done < <(find "${SDK_DIR}/bin/packages" -path "*${PKG_DIR}*" -name 'libqrtr-glib*.ipk')
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No libqrtr-glib .ipk produced"; exit 1
+          fi
+          ls -la feed/${PKG_DIR}/libqrtr-glib*.ipk
+
+      - name: Regenerate opkg index
+        run: python3 feed/make-index.py feed
+
+      - name: Commit .ipk + index
+        working-directory: feed
+        run: |
+          git config user.name  "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ${PKG_DIR}/libqrtr-glib*.ipk ${PKG_DIR}/Packages ${PKG_DIR}/Packages.gz
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "ci(sdk): build patched libqrtr-glib (EAGAIN retry) for 24.10"
+            git push
+          fi
+
+  build-2512:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: feed }
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install deps (incl apk-tools static + fakeroot)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch fakeroot
+          mkdir -p "$RUNNER_TEMP/sbin"
+          curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://gitlab.alpinelinux.org/alpine/apk-tools/-/raw/master/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://raw.githubusercontent.com/archlinux/apk-tools/master/apk.static
+          chmod +x "$RUNNER_TEMP/sbin/apk.static"
+
+      - name: Download + unpack 25.12 SDK
+        run: |
+          BASE="https://downloads.immortalwrt.org/releases/${{ env.SDK_VER_2512 }}/targets/${{ env.TARGET }}"
+          curl -sSL -o sdk.tar.zst "${BASE}/${{ env.SDK_FILE_2512 }}"
+          tar --zstd -xf sdk.tar.zst
+          SDK_DIR=$(find . -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          echo "SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+
+      - name: Update + install feeds
+        run: |
+          cd "${SDK_DIR}"
+          ./scripts/feeds update base packages
+          ./scripts/feeds install base packages
+
+      - name: Apply EAGAIN retry patch + bump release
+        run: |
+          set -e
+          PKG=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+          echo "PKG=${PKG}" >> "$GITHUB_ENV"
+          echo "libqrtr-glib at: ${PKG}"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
+          grep -E '^PKG_RELEASE' "${PKG}/Makefile"
+          mkdir -p "${PKG}/patches"
+          cp "${{ github.workspace }}/feed/files/0001-qrtr-eagain-retry.patch" "${PKG}/patches/0001-qrtr-eagain-retry.patch"
+          ls -la "${PKG}/patches/"
+
+      - name: defconfig (25 SDK APK output)
+        run: |
+          cd "${SDK_DIR}"
+          cat > .config <<EOF
+          CONFIG_TARGET_${TARGET%%/*}=y
+          CONFIG_TARGET_${TARGET%%/*}_${TARGET##*/}=y
+          CONFIG_PACKAGE_libqrtr-glib=y
+          CONFIG_TARGET_ROOTFS_APK=y
+          EOF
+          make defconfig
+          grep -E 'CONFIG_PACKAGE_libqrtr-glib' .config
+
+      - name: Compile libqrtr-glib (APK)
+        run: |
+          cd "${SDK_DIR}"
+          make package/feeds/packages/libs/libqrtr-glib/compile -j"$(nproc)" ||           make package/feeds/packages/libs/libqrtr-glib/compile -j1 V=s
+          echo "--- produced apks ---"
+          find bin/packages -name 'libqrtr-glib*.apk' -print
+
+      - name: Copy APK into feed lane
+        run: |
+          mkdir -p feed/apk/25.12/aarch64_generic
+          found=0
+          while IFS= read -r f; do
+            cp "$f" feed/apk/25.12/aarch64_generic/
+            found=1
+            echo "copied $(basename "$f")"
+          done < <(find "${SDK_DIR}/bin/packages" -path "*aarch64_generic*" -name 'libqrtr-glib*.apk')
+          if [ "$found" -eq 0 ]; then
+            echo "::error::No libqrtr-glib APK produced"; exit 1
+          fi
+          ls -la feed/apk/25.12/aarch64_generic/libqrtr-glib*.apk
+
+      - name: Regenerate APK lane index
+        run: python3 feed/make-apk-lane-index.py --apk "$RUNNER_TEMP/sbin/apk.static"
+
+      - name: Commit APK + lane index
+        working-directory: feed
+        run: |
+          git config user.name  "wayne-feed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add apk/25.12/aarch64_generic/libqrtr-glib*.apk apk/25.12/aarch64_generic/packages.adb
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "ci(sdk): build patched libqrtr-glib (EAGAIN retry) for 25.12"
+            git push
+          fi

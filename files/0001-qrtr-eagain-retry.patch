@@ -1,0 +1,91 @@
+--- a/src/libqrtr-glib/qrtr-client.c
++++ b/src/libqrtr-glib/qrtr-client.c
+@@ -9,6 +9,7 @@
+ 
+ #include <endian.h>
+ #include <errno.h>
++#include <poll.h>
+ #include <linux/qrtr.h>
+ #include <string.h>
+ #include <sys/socket.h>
+@@ -104,16 +105,76 @@
+     }
+ 
+     fd = g_socket_get_fd (self->priv->socket);
+-    if (sendto (fd, (void *)message->data, message->len,
+-                0, (struct sockaddr *)&self->priv->addr, sizeof (self->priv->addr)) < 0) {
++
++    /*
++     * The QRTR SMD TX path is flow-limited.  During the ModemManager probe
++     * burst the QRTR TX flow-control high watermark can be hit and sendto()
++     * returns EAGAIN temporarily; a long-lived proxy socket would otherwise
++     * fail the send and the caller (qmi-proxy) reports it as fatal even though
++     * the modem is fine.  Retry with a bounded poll(POLLOUT) backoff so
++     * transient queue pressure drains.  Direct qmicli never hits this because
++     * it opens a fresh socket per command, so there is never a burst on one
++     * persistent socket.
++     */
++    {
++        static const guint       max_attempts = 250;
++        static const guint       max_backoff_us = 50000;
++        guint                    attempt;
++        guint                    backoff_us;
++
++        for (attempt = 0, backoff_us = 1000; attempt < max_attempts; attempt++) {
++            gssize   sent;
++            struct pollfd pfd;
++
++            if (cancellable && g_cancellable_is_cancelled (cancellable)) {
++                g_set_error (error,
++                             G_IO_ERROR,
++                             G_IO_ERROR_CANCELLED,
++                             "Operation cancelled");
++                return FALSE;
++            }
++
++            sent = sendto (fd, (void *)message->data, message->len,
++                           0, (struct sockaddr *)&self->priv->addr,
++                           sizeof (self->priv->addr));
++
++            if (sent >= 0) {
++                if (sent != (gssize) message->len) {
++                    g_set_error (error,
++                                 G_IO_ERROR,
++                                 G_IO_ERROR_PARTIAL_INPUT,
++                                 "Failed to send full QRTR message");
++                    return FALSE;
++                }
++                return TRUE;
++            }
++
++            if (errno != EAGAIN && errno != EWOULDBLOCK)
++                break E            /* The send would block.  Wait for send capacity (POLLOUT) with
++             * an exponentially-growing bounded backoff between attempts. */
++            pfd.fd = fd;
++            pfd.events = POLLOUT;
++            pfd.revents = 0;
++            if (poll (&pfd, 1, backoff_us / 1000) < 0) {
++                if (errno == EINTR)
++                    continue;
++                g_set_error (error,
++                             G_IO_ERROR,
++                             g_io_error_from_errno (errno),
++                             "Failed to poll QRTR socket: %s", g_strerror (errno));
++                return FALSE;
++            }
++
++            g_usleep (backoff_us);
++            backoff_us = MIN (backoff_us * 2, max_backoff_us);
++        }
++
+         g_set_error (error,
+                      G_IO_ERROR,
+                      g_io_error_from_errno (errno),
+                      "Failed to send QRTR message: %s", g_strerror (errno));
+         return FALSE;
+     }
+-
+-    return TRUE;
+ }
+ 
+ /*****************************************************************************/
