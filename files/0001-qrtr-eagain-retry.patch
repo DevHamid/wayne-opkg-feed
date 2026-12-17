@@ -8,7 +8,7 @@
  #include <linux/qrtr.h>
  #include <string.h>
  #include <sys/socket.h>
-@@ -104,16 +105,76 @@
+@@ -104,16 +105,78 @@
      }
  
      fd = g_socket_get_fd (self->priv->socket);
