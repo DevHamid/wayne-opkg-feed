@@ -66,7 +66,7 @@ jobs:
         run: |
           set -e
           # The build target is the feeds symlink under package/feeds/packages/.
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib | head -1)
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
           test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib build target (relative): ${PKG}"
@@ -172,7 +172,7 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib | head -1)
+          PKG=$(cd "${SDK_DIR}" && find package/feeds -iname libqrtr-glib -print -quit)
           test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib build dir not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib build target (relative): ${PKG}"
