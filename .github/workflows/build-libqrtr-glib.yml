@@ -146,10 +146,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential ccache zstd file gawk wget libncurses-dev libzstd-dev coreutils patch fakeroot
           mkdir -p "$RUNNER_TEMP/sbin"
-          # apk-tools static binary — try the Alpine aports mirror first, then the
-          # apk-tools repo release tarball.
-          curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://gitlab.alpinelinux.org/alpine/apk-tools/-/raw/v3.0.0_rc1/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://cdn.jsdelivr.net/gh/alpinelinux/apk-tools@v3.0.0_rc1/apk.static ||           curl -fsSL -o "$RUNNER_TEMP/sbin/apk.static" https://raw.githubusercontent.com/archlinux/apk-tools/v3.0.0_rc1/apk.static
-          test -s "$RUNNER_TEMP/sbin/apk.static" && chmod +x "$RUNNER_TEMP/sbin/apk.static" || { echo "::error::apk.static download failed"; exit 1; }
+          # Proven pin from build-wayne-app.yml / check-apk.yml: Alpine apk-tools-static
+          curl -fL --retry 3 -o "$RUNNER_TEMP/apk-static.apk" \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.12-r0.apk
+          echo 'fcae260cc4d023fa49bb1f525e9acfd784fdce79d1f32aaf2d794835ada02932  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
+          chmod +x "$RUNNER_TEMP/sbin/apk.static"
 
       - name: Download + unpack 25.12 SDK
         run: |
