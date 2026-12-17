@@ -14,6 +14,8 @@ name: Build patched libqrtr-glib (EAGAIN retry) for 24.10 + 25.12
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ci/qrtr-patch]
 
 permissions:
   contents: write
@@ -59,25 +61,32 @@ jobs:
           ./scripts/feeds update base packages
           # install the lib explicitly so it lands in package/feeds/packages/libs/
           ./scripts/feeds install libqrtr-glib
-          find package/feeds -maxdepth 3 -iname '*qrtr*' -print
-          test -n "$(find package/feeds -maxdepth 3 -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
+          echo '--- find qrtr under package/feeds ---'
+          find package/feeds -iname '*qrtr*' -print
+          echo '--- find Makefile path ---'
+          find package/feeds -name Makefile -path '*qrtr*' -print
+          echo '--- ls packages dir (qrtr) ---'
+          ls -la package/feeds/packages/ 2>/dev/null | grep -i qrtr || echo '(not at top level)'
+          ls -la package/feeds/packages/libs/ 2>/dev/null | grep -i qrtr || echo '(not under libs)'
+          test -n "$(find package/feeds -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
+          cd "${SDK_DIR}"
           # The build target is the feeds symlink under package/feeds/packages/.
           # Locate the libqrtr-glib recipe that `make` will build: the feeds
           # symlink dir that directly holds Makefile (may be .../libqrtr-glib
           # or .../libs/libqrtr-glib).
-          PKG=$(cd "${SDK_DIR}" && find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
+          PKG=$(find package/feeds -type d -name libqrtr-glib -exec test -f '{}/Makefile' ';' -print | head -1)
           if [ -z "${PKG}" ]; then
-            PKG=$(cd "${SDK_DIR}" && find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
+            PKG=$(find package/feeds -maxdepth 4 -name Makefile -path '*libqrtr-glib*' -printf '%h\n' | head -1)
           fi
-          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
+          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib Makefile not found under package/feeds"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib build target (relative): ${PKG}"
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
-          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
+          sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
           mkdir -p "${PKG}/patches"
           cp "${{ github.workspace }}/feed/files/0001-qrtr-eagain-retry.patch" "${PKG}/patches/0001-qrtr-eagain-retry.patch"
@@ -172,8 +181,14 @@ jobs:
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
           ./scripts/feeds install libqrtr-glib
-          find package/feeds -maxdepth 3 -iname '*qrtr*' -print
-          test -n "$(find package/feeds -maxdepth 3 -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
+          echo '--- find qrtr under package/feeds ---'
+          find package/feeds -iname '*qrtr*' -print
+          echo '--- find Makefile path ---'
+          find package/feeds -name Makefile -path '*qrtr*' -print
+          echo '--- ls packages dir (qrtr) ---'
+          ls -la package/feeds/packages/ 2>/dev/null | grep -i qrtr || echo '(not at top level)'
+          ls -la package/feeds/packages/libs/ 2>/dev/null | grep -i qrtr || echo '(not under libs)'
+          test -n "$(find package/feeds -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
       - name: Apply EAGAIN retry patch + bump release
         run: |
