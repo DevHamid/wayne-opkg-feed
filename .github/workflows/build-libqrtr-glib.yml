@@ -57,8 +57,10 @@ jobs:
         run: |
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
-          ./scripts/feeds install base packages
-          ls package/feeds/packages/libs/ | grep -i qrtr || echo "qrtr lib not found"
+          # install the lib explicitly so it lands in package/feeds/packages/libs/
+          ./scripts/feeds install libqrtr-glib
+          find package/feeds -maxdepth 3 -iname '*qrtr*' -print
+          test -n "$(find package/feeds -maxdepth 3 -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
       - name: Apply EAGAIN retry patch + bump release
         run: |
@@ -161,7 +163,9 @@ jobs:
         run: |
           cd "${SDK_DIR}"
           ./scripts/feeds update base packages
-          ./scripts/feeds install base packages
+          ./scripts/feeds install libqrtr-glib
+          find package/feeds -maxdepth 3 -iname '*qrtr*' -print
+          test -n "$(find package/feeds -maxdepth 3 -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
       - name: Apply EAGAIN retry patch + bump release
         run: |
