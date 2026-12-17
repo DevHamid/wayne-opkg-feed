@@ -1,3 +1,21 @@
+Package: libqrtr-glib
+Version: 1.2.2
+Depends: libc, glib2
+Source: feeds/packages/libs/libqrtr-glib
+SourceName: libqrtr-glib
+License: LGPL-2.1-or-later
+LicenseFiles: COPYING.LIB
+Section: libs
+SourceDateEpoch: 1761595978
+URL: https://gitlab.freedesktop.org/mobile-broadband/libqrtr-glib
+Maintainer: Nicholas Smith <nicholas.smith@telcoantennas.com.au>
+Architecture: aarch64_generic
+Installed-Size: 71680
+Description: Helper library talk to QRTR enabled modems.
+Filename: libqrtr-glib_1.2.2_aarch64_generic.ipk
+Size: 13127
+SHA256sum: a312fb989c68b52447f5fd05226df57479bc92441958ad49f2c8ced60db25966
+
 Package: luci-app-aurora-config
 Version: 1.2.5-r20260920
 Depends: libc, luci-base
