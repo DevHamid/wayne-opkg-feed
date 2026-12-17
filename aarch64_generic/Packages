@@ -224,6 +224,22 @@ Filename: luci-app-wayne-modemmanager_1.3.8-r1_aarch64_generic.ipk
 Size: 409448
 SHA256sum: dd0559e6020827c43a4904e8f6356ea778bf8e7c4abb02ced5d3992979dbc249
 
+Package: luci-app-wayne-modemmanager
+Version: 1.3.9-r1
+Depends: libc, luci-base, rpcd, rpcd-mod-luci, rpcd-mod-iwinfo, modemmanager, vnstat2, iwinfo
+Source: /home/runner/work/wayne-opkg-feed/wayne-opkg-feed/feed/packages/luci-app-wayne-modemmanager
+SourceName: luci-app-wayne-modemmanager
+License: MIT
+Section: luci
+SourceDateEpoch: 1797524631
+Maintainer: devhamid
+Architecture: aarch64_generic
+Installed-Size: 962560
+Description: LuCI Modem Manager for Xiaomi Mi 6X (wayne)
+Filename: luci-app-wayne-modemmanager_1.3.9-r1_aarch64_generic.ipk
+Size: 409667
+SHA256sum: c1db387c475751dcccd5210b48d71eff8d8bd41b026627ca955e99bed329de5d
+
 Package: luci-mod-dashboard
 Version: 26.324.10764~4706d15
 Depends: libc, luci-base, libiwinfo20230701, ucode-mod-uloop
