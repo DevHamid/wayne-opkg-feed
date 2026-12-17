@@ -71,14 +71,26 @@ jobs:
           ls -la package/feeds/packages/libs/ 2>/dev/null | grep -i qrtr || echo '(not under libs)'
           test -n "$(find package/feeds -iname 'libqrtr-glib' -print -quit)" || { echo "::error::libqrtr-glib not found in feeds"; exit 1; }
 
+      - name: Pin libffi to working openwrt-24.10 Makefile
+        run: |
+          set -e
+          LIBFFI_MK="${SDK_DIR}/feeds/packages/libs/libffi/Makefile"
+          echo "--- SDK libffi Makefile BEFORE (fficonfig refs) ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none)"
+          curl -sSL -o "${LIBFFI_MK}"             "https://raw.githubusercontent.com/openwrt/packages/openwrt-24.10/libs/libffi/Makefile"
+          echo "--- SDK libffi Makefile AFTER ---"
+          grep -n 'fficonfig' "${LIBFFI_MK}" 2>&1 || echo "(none - good)"
+          grep -E '^PKG_VERSION|^PKG_RELEASE' "${LIBFFI_MK}"
+
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
           cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
-          PKG=$(find feeds/packages -iname libqrtr-glib -type d -print -quit)
-          test -n "${PKG}" && test -f "${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
+          PKG=$(find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h
+' | head -1)
+          test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
           BUILD_PKG=$(find package/feeds -iname libqrtr-glib -print -quit)
@@ -194,9 +206,11 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
+          cd "${SDK_DIR}"
           # Patch the feed SOURCE (feeds/packages/libs/libqrtr-glib), which the
           # package/feeds/<...> symlink resolves to at build time.
-          PKG=$(cd "${SDK_DIR}" && find feeds/packages -iname libqrtr-glib -type d -print -quit)
+          PKG=$(cd "${SDK_DIR}" && find feeds/packages -path '*libqrtr-glib*' -name Makefile -printf '%h
+' | head -1)
           test -n "${PKG}" && test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::libqrtr-glib source Makefile not found"; exit 1; }
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
           echo "libqrtr-glib source (relative): ${PKG}"
