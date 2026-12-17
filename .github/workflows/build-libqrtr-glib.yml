@@ -67,10 +67,12 @@ jobs:
           set -e
           PKG="package/feeds/packages/libs/libqrtr-glib"
           if [ ! -d "${SDK_DIR}/${PKG}" ]; then
-            PKG=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+            PKG_ABS=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+            PKG="${PKG_ABS#"${SDK_DIR}"/}"
           fi
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib at: ${PKG}"
+          echo "libqrtr-glib at (relative): ${PKG}"
+          test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::no Makefile at ${SDK_DIR}/${PKG}"; exit 1; }
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
@@ -173,9 +175,11 @@ jobs:
       - name: Apply EAGAIN retry patch + bump release
         run: |
           set -e
-          PKG=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+          PKG_ABS=$(find "${SDK_DIR}" -type d -name libqrtr-glib | grep -v '/pkg/' | head -1)
+          PKG="${PKG_ABS#"${SDK_DIR}"/}"
           echo "PKG=${PKG}" >> "$GITHUB_ENV"
-          echo "libqrtr-glib at: ${PKG}"
+          echo "libqrtr-glib at (relative): ${PKG}"
+          test -f "${SDK_DIR}/${PKG}/Makefile" || { echo "::error::no Makefile at ${SDK_DIR}/${PKG}"; exit 1; }
           grep -E '^PKG_VERSION|^PKG_RELEASE' "${PKG}/Makefile"
           sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=${{ env.QRTR_RELEASE }}/" "${PKG}/Makefile"
           grep -E '^PKG_RELEASE' "${PKG}/Makefile"
