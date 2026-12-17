@@ -155,7 +155,10 @@ jobs:
             echo "No changes."
           else
             git commit -m "ci(sdk): build patched libqrtr-glib (EAGAIN retry) for 24.10"
-            git push
+            # Push to a dedicated branch to avoid racing the 25.12 lane's push
+            # to the shared trigger branch. The orchestrator merges both lanes
+            # into master afterwards.
+            git push origin HEAD:ci/qrtr-ipk
           fi
 
   build-2512:
