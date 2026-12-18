@@ -1395,7 +1395,7 @@ fn switch_sim(i: &Value) -> Value {
         return json!({
             "ok": false,
             "error": "modem_reenable_failed",
-            "detail": "The SIM mapping was attempted but the modem did not come back. Recovery is running in the background and the modem should return within a minute.",
+            "detail": "The SIM is switched and saved, but the modem did not come back in place. Recovery is running; if it does not return, reboot the device to bring it up on the new SIM.",
             "recovery": "background",
             "switch": out
         });
