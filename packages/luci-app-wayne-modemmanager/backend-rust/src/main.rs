@@ -59,6 +59,17 @@ const SIM_CONFIRM: &str = "confirm-sim-switch";
 // that has no card, which ModemManager turns into a dead modem (no operator,
 // no signal) until the device reboots. Give the card this long, then roll back.
 const SIM_READY_TIMEOUT_S: u64 = 20;
+// The boot gate (wayne-uim-activate) activates the primary-GW session before
+// ModemManager probes, and without a state file it always activates slot 1 --
+// which silently undoes a verified switch on the next reboot. Persist the
+// verified slot+AID here so a reboot comes back on the same SIM.
+const SIM_STATE_FILE: &str = "/etc/wayne-sim-slot";
+fn sim_state_text(slot: i64, aid: &str) -> String {
+    format!("slot={slot}\naid={aid}\n")
+}
+fn persist_sim_slot(slot: i64, aid: &str) {
+    let _ = fs::write(SIM_STATE_FILE, sim_state_text(slot, aid));
+}
 const AIRPLANE_CONFIRM: &str = "confirm-airplane";
 // #### Explanation: ModemManager quiesce + recovery paths. The UIM
 // provisioning change is issued only while ModemManager is stopped, so the
@@ -1501,6 +1512,10 @@ fn switch_sim_inner(i: &Value) -> Value {
     }
     if !applied {
         restore_session(&dev, from, from_aid.as_deref());
+        if let (Some(f), Some(fa)) = (from, from_aid.as_deref()) {
+            // Reboot must also undo a failed move, not re-activate the target.
+            persist_sim_slot(f, fa);
+        }
         // Bring the modem back under MM. Prefer the cold, verified recovery
         // sequence; if it cannot complete, report it instead of claiming done.
         let recovered = match recover_modem() {
@@ -1544,6 +1559,8 @@ fn switch_sim_inner(i: &Value) -> Value {
     }
     let _ = modem_enable();
     let reconnected = if connected { modem_connect() } else { false };
+    // Verified move: remember it so the boot gate re-activates the same slot.
+    persist_sim_slot(to_slot, &to_aid);
     json!({
         "ok": true, "verified": true, "from_slot": from, "to_slot": to_slot,
         "reconnected": reconnected,
@@ -2064,5 +2081,14 @@ Slot [2]:\n\
     #[test]
     fn run_bounded_reports_nothing_for_a_failing_helper() {
         assert!(run_bounded("sh", &["-c", "exit 7"], 2000).is_none());
+    }
+
+    #[test]
+    fn sim_state_file_matches_the_boot_gate_format() {
+        // wayne-uim-activate.c reads key=value lines ("slot=N", "aid=<hex>").
+        let text = sim_state_text(2, "A0:00:00:00:87:10:02:F2:30:FF:01:89:07:02:00:00");
+        assert_eq!(text.lines().next(), Some("slot=2"));
+        assert!(text.lines().any(|l| l.starts_with("aid=A0:00:00:00:87:10:02:")));
+        assert!(text.ends_with('\n'));
     }
 }
