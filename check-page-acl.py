@@ -39,7 +39,7 @@ EXPECTED_MENU = {
 }
 
 # Methods that change device state; everything else must be granted read-only.
-WRITE_METHODS = {'control', 'set_flash', 'switch_sim', 'set_airplane',
+WRITE_METHODS = {'control', 'set_flash', 'switch_sim', 'restart_modem', 'set_airplane',
                  'set_power_policy', 'set_allowed_bands', 'set_network_mode',
                  'set_radio_policy', 'power_action'}
 # Helpers a page may only execute, never write to.
@@ -60,7 +60,7 @@ KNOWN_UBUS = {
              'wayne.dashboard': {'status', 'metrics'},
              'wayne.charge': {'status'}},
     'write': {'file': {'exec'},
-              'wayne.telemetry': {'set_flash', 'switch_sim', 'set_power_policy',
+              'wayne.telemetry': {'set_flash', 'switch_sim', 'restart_modem', 'set_power_policy',
                                   'set_allowed_bands', 'set_airplane',
                                   'set_network_mode', 'set_radio_policy',
                                   'power_action'},
