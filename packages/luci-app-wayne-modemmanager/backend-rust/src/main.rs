@@ -1097,6 +1097,18 @@ fn set_bands(i: &Value) -> Value {
     }
 }
 
+// Re-boots the modem firmware through the modem-boot driver. After a UIM
+// change ModemManager leaves the modem disabled and the IPA interface
+// registered, so this is the in-place recovery that works: the QMI ports are
+// re-created and ModemManager re-detects the modem within ~20 s (verified on
+// device). A full phone reboot still clears the IPA state.
+fn restart_modem() -> Value {
+    match fs::write("/sys/class/modem-boot/modem0/restart", "1") {
+        Ok(()) => json!({ "ok": true, "detail": "Modem firmware restart requested." }),
+        Err(e) => json!({ "error": "modem_restart_failed", "detail": e.to_string() }),
+    }
+}
+
 // #### Explanation: torch control. The rear torch is `flashlight` at full scale;
 // the front torch is `led:torch_2` at its 90 mA operational current gated by
 // `led:switch_1`. Readback proves the write took, and the front switch is turned
@@ -1798,6 +1810,7 @@ fn main() {
                 "get_usage": { "period": "s" },
                 "set_flash": { "target": "s", "state": true },
                 "switch_sim": { "sim": 1, "confirmation": "s" },
+                "restart_modem": {},
                 "set_airplane": { "state": true, "confirmation": "s" },
                 "set_power_policy": { "charge_limit_enabled": true, "stop_charging_pct": 1,
                                       "low_battery_shutdown_enabled": true, "shutdown_pct": 1 },
@@ -1820,6 +1833,7 @@ fn main() {
                 Some("set_allowed_bands") => set_bands(&i),
                 Some("set_flash") => set_flash(&i),
                 Some("switch_sim") => switch_sim(&i),
+                Some("restart_modem") => restart_modem(),
                 Some("set_airplane") => set_airplane(&i),
                 Some("set_network_mode") => set_network_mode(&i),
                 Some("set_radio_policy") => set_radio_policy(&i),

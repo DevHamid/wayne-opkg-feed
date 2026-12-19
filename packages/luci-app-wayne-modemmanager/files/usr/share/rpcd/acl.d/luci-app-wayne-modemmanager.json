@@ -21,7 +21,7 @@
     "write": {
       "ubus": {
         "file": [ "exec" ],
-        "wayne.telemetry": [ "set_flash", "switch_sim", "set_power_policy", "set_allowed_bands", "set_airplane", "set_network_mode", "set_radio_policy", "power_action" ],
+        "wayne.telemetry": [ "set_flash", "switch_sim", "restart_modem", "set_power_policy", "set_allowed_bands", "set_airplane", "set_network_mode", "set_radio_policy", "power_action" ],
         "wayne.dashboard": [ "control" ],
         "wayne.charge": [ "control" ]
       },

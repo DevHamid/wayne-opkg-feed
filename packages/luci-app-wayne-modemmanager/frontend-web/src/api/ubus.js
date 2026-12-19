@@ -17,6 +17,12 @@ export const isFixture = () => fixture;
 /** ubus call through the LuCI session. null on any failure. */
 async function call(object, method, params = [], args = []) {
   if (!rpc) return null;
+  // LuCI aborts every RPC at L.env.rpctimeout (20 s by default). A SIM switch
+  // or a modem restart legitimately takes minutes, and the abort used to look
+  // like "no answer from wayne.telemetry" while the backend was still working.
+  if (typeof window !== 'undefined' && window.L?.env) {
+    window.L.env.rpctimeout = Math.max(window.L.env.rpctimeout ?? 20, 300);
+  }
   try {
     const fn = rpc.declare({ object, method, params });
     const res = await fn(...args);

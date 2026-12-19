@@ -192,6 +192,13 @@ export default function App() {
     `SIM ${slot} requested; the modem re-registers on that slot.`,
   );
   const onSim = () => switchSim(nextSimSlot);
+  // Re-boots the modem firmware through the modem-boot driver. This is the
+  // recovery that actually works after a UIM change: ModemManager re-detects
+  // the modem in about 20 s, without rebooting the whole phone.
+  const restartModem = () => runAction(
+    () => callWayneRpc('restart_modem', {}),
+    'Modem restart requested; it re-appears in ModemManager within ~20 s.',
+  );
   const powerAction = (action) => runAction(
     () => callWayneRpc('power_action', { action, confirmation: 'confirm-power' }),
     action === 'reboot' ? 'Rebooting now; this page will disconnect.' : 'Powering off now; this page will disconnect.',
@@ -257,7 +264,7 @@ export default function App() {
           <div key={page} className="page-fade">
           {page === 'home' && <HomePage v={view} dark={dark} onNavigate={setPage} onAirplane={onAirplane} onFlash={onFlash} flash={flash} onSim={onSim} onPower={powerAction} busy={busy} />}
           {page === 'usage' && <UsagePage v={view} onPeriod={(p) => callWayneRpc('get_usage', { period: p })} />}
-          {page === 'cellular' && <CellularPage v={view} onSim={onSim} onSimSlot={switchSim} busy={busy} />}
+          {page === 'cellular' && <CellularPage v={view} onSim={onSim} onSimSlot={switchSim} onRestart={restartModem} busy={busy} />}
           {page === 'wifi' && <WifiPage v={view} onScan={onScan} />}
           {page === 'battery' && <BatteryPage v={view} />}
           {page === 'storage' && <StoragePage v={view} />}

@@ -15,7 +15,7 @@ const NET_PRESETS = [
   { id: 'gsm_only', label: '2G only' },
 ];
 
-export default function CellularPage({ v, onSim, onSimSlot, busy }) {
+export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
   const [bands, setBands] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [applied, setApplied] = useState(new Set());
@@ -181,6 +181,16 @@ export default function CellularPage({ v, onSim, onSimSlot, busy }) {
               {v.cell.simSlot === s ? `SIM ${s} • active` : `Switch to SIM ${s}`}
             </button>
           ))}
+          {/* A switch leaves ModemManager's modem disabled; re-booting the
+              modem firmware (modem-boot restart) brings it back in ~20 s
+              without rebooting the whole phone. */}
+          <button
+            disabled={busy}
+            onClick={() => onRestart && onRestart()}
+            className="px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.055] dark:bg-white/[0.07] text-xs font-extrabold disabled:opacity-50"
+          >
+            ⟳ Restart modem
+          </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {NET_PRESETS.map((p) => (
