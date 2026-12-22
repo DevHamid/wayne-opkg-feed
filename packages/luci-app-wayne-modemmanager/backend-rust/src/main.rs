@@ -1103,10 +1103,19 @@ fn set_bands(i: &Value) -> Value {
 // re-created and ModemManager re-detects the modem within ~20 s (verified on
 // device). A full phone reboot still clears the IPA state.
 fn restart_modem() -> Value {
-    match fs::write("/sys/class/modem-boot/modem0/restart", "1") {
-        Ok(()) => json!({ "ok": true, "detail": "Modem firmware restart requested." }),
-        Err(e) => json!({ "error": "modem_restart_failed", "detail": e.to_string() }),
-    }
+    // Refused since 2026-12-22: on this vendor kernel wlan_pd is a child of the
+    // modem root PD, so subsystem_restart(modem) shuts WLAN down too. icnss
+    // then gets "QMI Capability request rejected, result:1 error:90"
+    // (QMI_PROTOCOL_ERROR_INCOMPATIBLE_STATE) on reconnect, WLAN FW never
+    // reports ready, wayne-wlfw loops on CAP error 90, and no beacon goes out
+    // (wlan0 has no channel while hostapd still says ENABLED). Data cannot
+    // re-establish either: ModemManager fails with "Cannot enable multiplex
+    // support". Only a full reboot restores both. The sysfs node is still used
+    // by wayne-modem-heal at boot; this RPC is user-facing only.
+    fail_detail(
+        "restart_modem_breaks_wifi",
+        "Restarting the modem subsystem also takes Wi-Fi down (wlan_pd is a child of the modem PD) and the WLAN firmware then refuses the WLFW capability request, so neither Wi-Fi nor data returns until the phone reboots. Use Reboot instead.",
+    )
 }
 
 // #### Explanation: torch control. The rear torch is `flashlight` at full scale;

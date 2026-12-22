@@ -233,15 +233,17 @@ export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
               {v.cell.simSlot === s ? `SIM ${s} • active` : `Switch to SIM ${s}`}
             </button>
           ))}
-          {/* A switch leaves ModemManager's modem disabled; re-booting the
-              modem firmware (modem-boot restart) brings it back in ~20 s
-              without rebooting the whole phone. */}
+          {/* Recovery after a switch is a full reboot: the old "restart
+              modem" (modem-boot) also powers down wlan_pd, and the WLAN
+              firmware then refuses the WLFW capability request
+              (QMI INCOMPATIBLE_STATE) - Wi-Fi stays off the air and IPA mux
+              cannot re-enable until the phone reboots. */}
           <button
             disabled={busy}
             onClick={() => onRestart && onRestart()}
             className="px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.055] dark:bg-white/[0.07] text-xs font-extrabold disabled:opacity-50"
           >
-            ⟳ Restart modem
+            ⟳ Reboot device
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -257,7 +259,7 @@ export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
           ))}
         </div>
         <p className="text-[13px] text-[#686d76] dark:text-gray-400 mt-3">
-          {netMsg || 'Allowed modes are set on the modem and read back; the modem re-registers afterwards. Switching a SIM also re-enables the modem, because ModemManager disables it after a UIM change.'}
+          {netMsg || 'Allowed modes are set on the modem and read back; the modem re-registers afterwards. Switching a SIM also re-enables the modem, because ModemManager disables it after a UIM change. If data does not come back, Reboot - a modem-subsystem restart takes Wi-Fi down with it and cannot restore the IPA mux.'}
         </p>
 
         {/* Keep band/mode after reboot — the persistence control the owner asked

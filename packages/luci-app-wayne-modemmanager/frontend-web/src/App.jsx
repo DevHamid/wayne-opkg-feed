@@ -192,12 +192,13 @@ export default function App() {
     `SIM ${slot} requested; the modem re-registers on that slot.`,
   );
   const onSim = () => switchSim(nextSimSlot);
-  // Re-boots the modem firmware through the modem-boot driver. This is the
-  // recovery that actually works after a UIM change: ModemManager re-detects
-  // the modem in about 20 s, without rebooting the whole phone.
+  // A modem-subsystem restart also powers down wlan_pd (WLAN is a child of the
+  // modem PD on this SoC): the WLAN firmware then rejects the WLFW capability
+  // request (QMI INCOMPATIBLE_STATE, error 90), Wi-Fi stays off the air and the
+  // IPA mux cannot be re-enabled until a full reboot. Recovery is a reboot.
   const restartModem = () => runAction(
-    () => callWayneRpc('restart_modem', {}),
-    'Modem restart requested; it re-appears in ModemManager within ~20 s.',
+    () => callWayneRpc('power_action', { action: 'reboot', confirmation: 'confirm-power' }),
+    'Rebooting now to recover the modem and Wi-Fi; this page will disconnect.',
   );
   const powerAction = (action) => runAction(
     () => callWayneRpc('power_action', { action, confirmation: 'confirm-power' }),
