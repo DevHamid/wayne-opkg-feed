@@ -41,7 +41,7 @@ EXPECTED_MENU = {
 # Methods that change device state; everything else must be granted read-only.
 WRITE_METHODS = {'control', 'set_flash', 'switch_sim', 'restart_modem', 'set_airplane',
                  'set_power_policy', 'set_allowed_bands', 'set_network_mode',
-                 'set_radio_policy', 'power_action'}
+                 'set_radio_policy', 'set_apn', 'power_action'}
 # Helpers a page may only execute, never write to.
 READ_HELPERS = {'/usr/lib/wayne/wayne-modem-status.sh',
                 '/usr/lib/wayne/wayne-radio-status'}
@@ -62,7 +62,7 @@ KNOWN_UBUS = {
     'write': {'file': {'exec'},
               'wayne.telemetry': {'set_flash', 'switch_sim', 'restart_modem', 'set_power_policy',
                                   'set_allowed_bands', 'set_airplane',
-                                  'set_network_mode', 'set_radio_policy',
+                                  'set_network_mode', 'set_radio_policy', 'set_apn',
                                   'power_action'},
               'wayne.dashboard': {'control'},
               'wayne.charge': {'control'}},

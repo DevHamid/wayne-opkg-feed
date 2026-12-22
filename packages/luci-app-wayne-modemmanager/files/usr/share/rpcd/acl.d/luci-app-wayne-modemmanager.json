@@ -3,34 +3,97 @@
     "description": "Wayne Modem Manager: expressive dashboard, ModemManager bearer detail, read-only cell/RF status, armed-gated radio controls, charge policy, quick actions and APN",
     "read": {
       "ubus": {
-        "file": [ "read" ],
-        "service": [ "list" ],
-        "system": [ "board", "info" ],
-        "iwinfo": [ "devices", "info", "scan", "assoclist" ],
-        "network.interface": [ "dump", "status" ],
-        "wayne.telemetry": [ "get_all", "get_usage", "get_bands", "get_power_policy" ],
-        "wayne.dashboard": [ "status", "metrics" ],
-        "wayne.charge": [ "status" ]
+        "file": [
+          "read"
+        ],
+        "service": [
+          "list"
+        ],
+        "system": [
+          "board",
+          "info"
+        ],
+        "iwinfo": [
+          "devices",
+          "info",
+          "scan",
+          "assoclist"
+        ],
+        "network.interface": [
+          "dump",
+          "status"
+        ],
+        "wayne.telemetry": [
+          "get_all",
+          "get_usage",
+          "get_bands",
+          "get_power_policy"
+        ],
+        "wayne.dashboard": [
+          "status",
+          "metrics"
+        ],
+        "wayne.charge": [
+          "status"
+        ]
       },
       "file": {
-        "/usr/lib/wayne/wayne-modem-status.sh": [ "exec" ],
-        "/usr/lib/wayne/wayne-radio-status": [ "exec" ]
+        "/usr/lib/wayne/wayne-modem-status.sh": [
+          "exec"
+        ],
+        "/usr/lib/wayne/wayne-radio-status": [
+          "exec"
+        ]
       },
-      "uci": [ "wayne_dash", "wayne-modem", "wayne-radio", "adguardhome", "network", "wireless", "system" ]
+      "uci": [
+        "wayne_dash",
+        "wayne-modem",
+        "wayne-radio",
+        "adguardhome",
+        "network",
+        "wireless",
+        "system"
+      ]
     },
     "write": {
       "ubus": {
-        "file": [ "exec" ],
-        "wayne.telemetry": [ "set_flash", "switch_sim", "restart_modem", "set_power_policy", "set_allowed_bands", "set_airplane", "set_network_mode", "set_radio_policy", "power_action" ],
-        "wayne.dashboard": [ "control" ],
-        "wayne.charge": [ "control" ]
+        "file": [
+          "exec"
+        ],
+        "wayne.telemetry": [
+          "set_flash",
+          "switch_sim",
+          "restart_modem",
+          "set_power_policy",
+          "set_allowed_bands",
+          "set_airplane",
+          "set_network_mode",
+          "set_radio_policy",
+          "set_apn",
+          "power_action"
+        ],
+        "wayne.dashboard": [
+          "control"
+        ],
+        "wayne.charge": [
+          "control"
+        ]
       },
       "file": {
-        "/usr/lib/wayne/wayne-modem-ctl.sh": [ "exec" ],
-        "/usr/lib/wayne/wayne-radio-ctl": [ "exec" ],
-        "/usr/lib/wayne/wayne-adguardhome": [ "exec" ]
+        "/usr/lib/wayne/wayne-modem-ctl.sh": [
+          "exec"
+        ],
+        "/usr/lib/wayne/wayne-radio-ctl": [
+          "exec"
+        ],
+        "/usr/lib/wayne/wayne-adguardhome": [
+          "exec"
+        ]
       },
-      "uci": [ "wayne_dash", "wayne-modem" ]
+      "uci": [
+        "wayne_dash",
+        "wayne-modem"
+      ]
     }
   }
 }

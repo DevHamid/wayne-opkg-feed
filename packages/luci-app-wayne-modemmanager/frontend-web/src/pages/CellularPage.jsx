@@ -27,6 +27,28 @@ export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
   const [bootReapply, setBootReapply] = useState(() => v.cell.reapplyBoot === true);
   const [bootBusy, setBootBusy] = useState(false);
   const [bootMsg, setBootMsg] = useState('');
+  const [apnDraft, setApnDraft] = useState(v.apn || '');
+  const [apnMsg, setApnMsg] = useState('');
+  const [apnBusy, setApnBusy] = useState(false);
+
+  // #### Explanation: the APN is what the modem dials; the old modem.js form
+  // wrote wayne-modem.main.apn which netifd never reads. The backend writes
+  // network.wwan.apn and wayne_dash.global.apn and reads both back.
+  useEffect(() => {
+    if (v.apn) setApnDraft(v.apn);
+  }, [v.apn]);
+
+  const saveApn = async () => {
+    const apn = apnDraft.trim();
+    if (!apn) { setApnMsg('Enter an APN first.'); return; }
+    setApnBusy(true);
+    try {
+      const r = await callWayneRpc('set_apn', { apn, confirmation: 'confirm-apn' }).catch(() => null);
+      setApnMsg(r?.ok ? (r.detail || 'APN saved.') : `Not saved: ${r?.error || 'RPC failed'}`);
+    } finally {
+      setApnBusy(false);
+    }
+  };
 
   // Keep the toggle in sync with the live snapshot: the backend is the arbiter
   // of the UCI flag, not local optimistic state.
@@ -158,6 +180,36 @@ export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
             <div className="kv-row"><span>Source</span><span className="font-extrabold">{v.signal.source || DASH}</span></div>
           </div>
         </div>
+      </div>
+
+      {/* APN editor — the dashboard only showed the APN; the old modem.js form
+          wrote a key netifd never reads. The backend writes network.wwan.apn and
+          wayne_dash.global.apn and reads them back. */}
+      <div className="glass-card">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-[15px] font-extrabold">🌐 APN</span>
+          <span className="chip !bg-brandBlue/15 !text-brandBlue">{v.apn || DASH}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={apnDraft}
+            onChange={(e) => setApnDraft(e.target.value)}
+            maxLength={100}
+            placeholder="internet"
+            aria-label="APN"
+            className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-black/10 bg-white/90 dark:bg-[#1e222b] text-[15px] font-extrabold"
+          />
+          <button
+            type="button"
+            disabled={apnBusy}
+            onClick={saveApn}
+            className="px-3.5 py-2 rounded-xl border border-black/10 dark:border-white/10 bg-black/[0.055] dark:bg-white/[0.07] text-xs font-extrabold disabled:opacity-50"
+          >
+            Save APN
+          </button>
+        </div>
+        {apnMsg ? <p role="status" className="mt-2 text-xs font-bold">{apnMsg}</p> : null}
       </div>
 
       {/* SIM slot + network-mode lock — merged in from the old Radio page */}

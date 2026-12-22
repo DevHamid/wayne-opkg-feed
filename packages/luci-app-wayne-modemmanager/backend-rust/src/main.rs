@@ -1738,6 +1738,50 @@ fn radio_policy_value(i: &Value) -> Option<&'static str> {
         None => None,
     }
 }
+// #### Explanation: the APN is what the modem dials. The dashboard used to
+// show it read-only and the old modem.js form wrote wayne-modem.main.apn, a key
+// netifd never reads. Write the two keys that matter - network.wwan.apn (the
+// modemmanager proto reads this) and wayne_dash.global.apn (what the UI shows)
+// - commit, and read both back before claiming success.
+const APN_CONFIRM: &str = "confirm-apn";
+
+fn valid_apn(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 100
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_')
+}
+
+fn set_apn(i: &Value) -> Value {
+    if i["confirmation"].as_str() != Some(APN_CONFIRM) {
+        return fail("confirmation_required");
+    }
+    let apn = i["apn"].as_str().unwrap_or("").trim();
+    if !valid_apn(apn) {
+        return fail("invalid_apn");
+    }
+    if run("uci", &["set", &format!("network.wwan.apn={apn}")]).is_none() {
+        return fail("uci_set_failed");
+    }
+    if run("uci", &["set", &format!("wayne_dash.global.apn={apn}")]).is_none() {
+        return fail("uci_set_failed");
+    }
+    if run("uci", &["commit", "network"]).is_none() || run("uci", &["commit", "wayne_dash"]).is_none() {
+        return fail("uci_commit_failed");
+    }
+    let wwan = uci_str("network.wwan.apn");
+    let dash = uci_str("wayne_dash.global.apn");
+    let ok = wwan.as_deref() == Some(apn) && dash.as_deref() == Some(apn);
+    json!({
+        "ok": ok,
+        "apn": wwan,
+        "detail": if ok {
+            "APN saved. Reconnect mobile data to use it."
+        } else {
+            "UCI write did not read back the requested value"
+        }
+    })
+}
+
 fn set_radio_policy(i: &Value) -> Value {
     let Some(want) = radio_policy_value(i) else {
         return fail(if i["confirmation"].as_str() != Some(RADIO_POLICY_CONFIRM) {
@@ -1817,6 +1861,7 @@ fn main() {
                 "set_allowed_bands": { "bands": [] },
                 "set_network_mode": { "preset": "s", "confirmation": "s" },
                 "set_radio_policy": { "reapply_boot": true, "confirmation": "s" },
+                "set_apn": { "apn": "s", "confirmation": "s" },
                 "power_action": { "action": "s", "confirmation": "s" }
             })
         ),
@@ -1837,6 +1882,7 @@ fn main() {
                 Some("set_airplane") => set_airplane(&i),
                 Some("set_network_mode") => set_network_mode(&i),
                 Some("set_radio_policy") => set_radio_policy(&i),
+                Some("set_apn") => set_apn(&i),
                 Some("power_action") => power_action(&i),
                 _ => fail("unknown_method"),
             };

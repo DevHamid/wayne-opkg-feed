@@ -98,12 +98,21 @@ one menu entry, one ACL file**:
 | Tab | View | Source |
 | --- | --- | --- |
 | Dashboard (landing) | `wayne/dashboard` | React 18 + Tailwind v4 bundle `wayne-dash/app.js` |
+| Cellular | `wayne/modem` | React 18 + Tailwind v4 bundle `wayne-dash/app.js` |
 | Modem & bearer | `wayne/modem` | the former consolidated modem page (moved verbatim) |
 | Radio | `wayne/radio` | `wayne-openwrt` radio page, byte-identical (`7f91c42`) |
 
+The Cellular tab includes an APN editor (app 1.3.12-r1). Saving calls the
+confirmation-gated `wayne.telemetry.set_apn` RPC, which writes and commits both
+`network.wwan.apn` (the live ModemManager/netifd setting) and
+`wayne_dash.global.apn` (the UI's displayed value), then reads both back. This
+only changes the APN for the next connection; reconnect mobile data to apply it.
+APN values are limited to 100 ASCII letters, digits, `.`, `-`, or `_`. The older
+`wayne-modem.main.apn` field is not used by the live WAN configuration.
+
 Menu route: one sidebar row `admin/modem/wayne` (*Wayne Modem Manager*) that lands
 on `admin/modem/wayne/dashboard`; tabs at `admin/modem/wayne/{dashboard,modem,radio}`.
-ACL object: `luci-app-wayne-modemmanager`. Version `1.2.0-r2`.
+ACL object: `luci-app-wayne-modemmanager`. Version `1.3.12-r1`.
 
 `packages/luci-app-wayne-modem/`, its built noarch `.apk`, its `upstream.json`
 entry and `build-wayne-modem.yml` are **deleted**: the merge folds them in, and the
