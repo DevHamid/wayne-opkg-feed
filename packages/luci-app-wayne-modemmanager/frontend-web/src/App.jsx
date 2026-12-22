@@ -7,6 +7,7 @@ import {
   getNetworkInterfaces, getSystemInfo, getUci, isFixture, isLive,
 } from './api/ubus';
 import { buildView, wifiDevice } from './lib/view';
+import { wifiChartMetrics } from './lib/wifiMetrics';
 import { pushSample, rate, sumBy } from './lib/series';
 import DuoRail, { ModemNavbarSection } from './components/DuoRail';
 import HomePage from './pages/HomePage';
@@ -103,7 +104,7 @@ export default function App() {
     prev.current = { t, cellRx, cellTx, wifiRx, wifiTx };
 
     const sys = sysRef.current;
-    const wf = wifiRef.current?.[0] || null;
+    const wifiMetrics = wifiChartMetrics(wifiRef.current || []);
     const b = data.battery || {};
     const sig = data.cellular?.signal || {};
     const volt = typeof b.voltage_mv === 'number' ? b.voltage_mv / 1000 : null;
@@ -131,8 +132,8 @@ export default function App() {
       cellTxBps: rate(p?.cellTx, cellTx, dt),
       wifiRxBps: rate(p?.wifiRx, wifiRx, dt),
       wifiTxBps: rate(p?.wifiTx, wifiTx, dt),
-      wifiSignal: wf?.signal ?? null,
-      wifiBitrate: wf?.bitrateKbps ?? null,
+      wifiSignal: wifiMetrics.signalDbm,
+      wifiBitrate: wifiMetrics.expectedThroughputKbps,
     }));
 
     setRaw((x) => ({ ...x, data, lastAt: t, error: null }));

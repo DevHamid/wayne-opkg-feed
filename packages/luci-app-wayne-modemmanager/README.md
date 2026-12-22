@@ -181,6 +181,14 @@ Every screen is a pure function of one `buildView()` snapshot
 | System | `system.board` + `system.info` + `get_all.ifaces`/conntrack |
 | Thermal | `get_all.thermal` (CPU zones picked by type name, battery by its own sensor) |
 
+The Wi-Fi Signal and Link Speed charts are built only from a measured peer link:
+in STA mode from `iwinfo info` (`signal`, `bitrate`), in AP mode from the
+average signal of `authorized` stations in `iwinfo assoclist` and their summed
+`thr`. An AP's own `info` reply carries no peer signal or rate — its `signal: 0`
+is not a reading — so those charts say "iwinfo reports no authorized client
+signal/rate" instead of plotting zeros. `tools/test-wifi-chart-metrics.mjs`
+pins that mapping in the CI gate.
+
 Rules the code enforces:
 
 - A value the backend could not read is `null`; `fmt*()` in `lib/format.js`

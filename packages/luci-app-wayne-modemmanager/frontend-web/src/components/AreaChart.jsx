@@ -17,6 +17,7 @@ export default function AreaChart({
   width = 360,
   height = 110,
   className = 'w-full h-[118px] block overflow-visible',
+  emptyLabel = 'collecting samples…',
 }) {
   const uid = useId().replace(/:/g, '');
   const padY = 10;
@@ -72,7 +73,14 @@ export default function AreaChart({
         const d = pathOf(seg);
         return (
           <g key={i}>
-            {seg.length > 1 && <path d={`${d} L${width},${height} L0,${height} Z`} fill={`url(#grad-${uid})`} opacity={seg.length > 1 ? 1 : 0} />}
+            {seg.length === 1 && (() => {
+              const [idx, value] = seg[0];
+              const x = data.length <= 1 ? width : (idx / (data.length - 1)) * width;
+              const norm = Math.max(0, Math.min(1, (value - lo) / (hi - lo || 1)));
+              const y = height - padY - norm * (height - padY * 2);
+              return <circle cx={x} cy={y} r="3" fill={color} />;
+            })()}
+            {seg.length > 1 && <path d={`${d} L${width},${height} L0,${height} Z`} fill={`url(#grad-${uid})`} opacity={1} />}
             <path d={d} fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashed ? '6 4' : undefined} />
           </g>
         );
@@ -80,9 +88,9 @@ export default function AreaChart({
       {secondSegs.map((seg, i) => (
         <path key={`s${i}`} d={pathOf(seg)} fill="none" stroke={secondColor} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
       ))}
-      {points < 2 && (
+      {points === 0 && (
         <text x={width / 2} y={height / 2 + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor" opacity="0.45">
-          collecting samples…
+          {emptyLabel}
         </text>
       )}
     </svg>

@@ -34,6 +34,7 @@ export const wifiDevice = (info, assoc, device) => ({
   clients: Array.isArray(assoc?.results)
     ? assoc.results.map((c) => ({
         mac: c.mac || null,
+        authorized: c.authorized === true,
         signal: num(c.signal),
         inactiveS: num(c.inactive),
         connectedS: num(c.connected_time),
