@@ -1643,8 +1643,45 @@ fn set_airplane(i: &Value) -> Value {
             return fail("airplane_state_unwritable");
         }
         let mut errors: Vec<String> = Vec::new();
-        if run("mmcli", &["-m", "any", "--disable"]).is_none() {
-            errors.push("modem_disable_failed".into());
+        // netifd re-enables a disabled modem while the wwan interface is up, so
+        // a bare `mmcli --disable` left the modem connected (measured on device
+        // 2026-12-22). Take the interface down first - the proto's teardown
+        // disconnects the bearer and disables the modem - then confirm the
+        // modem is really off. Wi-Fi is never touched here on purpose.
+        let _ = run("ubus", &["call", "network.interface.wwan", "down"]);
+        for _ in 0..15 {
+            let up = run("ubus", &["call", "network.interface.wwan", "status"])
+                .map(|s| s.contains("\"up\": true"))
+                .unwrap_or(false);
+            if !up {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        let modem_state = || {
+            mm(&[])
+                .and_then(|m| {
+                    m.pointer("/modem/generic/state")
+                        .and_then(Value::as_str)
+                        .map(String::from)
+                })
+                .unwrap_or_default()
+        };
+        if !matches!(modem_state().as_str(), "disabled" | "disabling") {
+            if run("mmcli", &["-m", "any", "--disable"]).is_none() {
+                errors.push("modem_disable_failed".into());
+            }
+        }
+        let mut modem_off = false;
+        for _ in 0..10 {
+            if matches!(modem_state().as_str(), "disabled" | "disabling") {
+                modem_off = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        if !modem_off {
+            errors.push("modem_still_enabled".into());
         }
         // Wi-Fi deliberately stays up in airplane mode: this is a pocket router,
         // and taking the AP down only locks the owner out of their own device.
@@ -1689,7 +1726,25 @@ fn set_airplane(i: &Value) -> Value {
     }
     let _ = fs::remove_file(AIRPLANE_STATE);
     let data = if saved["data"].as_bool() == Some(true) {
-        Some(modem_connect())
+        // Bringing the netifd interface up is what reconnects: the proto's
+        // setup enables the modem, waits for registration and connects the
+        // bearer. Fall back to poking the data connection only if netifd does
+        // not get there in time.
+        let _ = run("ubus", &["call", "network.interface.wwan", "up"]);
+        let mut up = false;
+        for _ in 0..30 {
+            let s = run("ubus", &["call", "network.interface.wwan", "status"]).unwrap_or_default();
+            if s.contains("\"up\": true") {
+                up = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        if up {
+            Some(true)
+        } else {
+            Some(modem_connect())
+        }
     } else {
         None
     };
