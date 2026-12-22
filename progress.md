@@ -10,6 +10,7 @@ The Wayne dashboard's Cellular tab previously showed the current APN read-only. 
 - The frontend production build passed (`vite build`, 41 modules, 295.55 kB bundle).
 - The static ACL gate passed: 20 declared ubus methods, correct read/write helper separation.
 - Full Rust cross-compilation and package publication are pending GitHub Actions; local environment does not have Cargo/Rust installed.
+- The first CI attempt built the frontend/Rust payload and 24.10 IPK, but 25.12 APK packaging failed before build: pinned Alpine `apk-tools-static-3.0.12-r0.apk` returned HTTP 404. Directly downloaded and SHA-256 verified `apk-tools-static-3.0.14-r0.apk` (`12b5f2bb235dd75c8589e957437b2939ae54315236fa7f03a908a5ce2cb95bcd`); workflow pin updated for retry.
 - No device APN was changed in this work; hardware/runtime validation remains pending.
 
-Next: push the feed change, run the existing app build workflow, verify package artifact and install on a confirmed Wayne image before claiming end-to-end APN validation.
+Next: rerun the feed workflow, verify both package artifacts and installation on a confirmed Wayne image before claiming end-to-end APN validation.

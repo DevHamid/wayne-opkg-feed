@@ -110,6 +110,12 @@ only changes the APN for the next connection; reconnect mobile data to apply it.
 APN values are limited to 100 ASCII letters, digits, `.`, `-`, or `_`. The older
 `wayne-modem.main.apn` field is not used by the live WAN configuration.
 
+The app CI builds the source payload, then packages both the 24.10 `.ipk` and
+25.12 `.apk`. The 25.12 job's first run failed because the pinned Alpine static
+apk tool URL returned 404; the workflow now pins `apk-tools-static-3.0.14-r0.apk`
+with SHA-256 `12b5f2bb235dd75c8589e957437b2939ae54315236fa7f03a908a5ce2cb95bcd`.
+The retry must pass before either package or the ROM can be called release-ready.
+
 Menu route: one sidebar row `admin/modem/wayne` (*Wayne Modem Manager*) that lands
 on `admin/modem/wayne/dashboard`; tabs at `admin/modem/wayne/{dashboard,modem,radio}`.
 ACL object: `luci-app-wayne-modemmanager`. Version `1.3.12-r1`.
