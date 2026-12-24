@@ -95,6 +95,12 @@ const get_all = () => {
       sim_slot: 1,
       sim_switch: false,
       sim_cache_age_s: 21.4,
+      // Two cards, one registration: the shape qmicli --uim-get-card-status
+      // produces after parse_uim(). The second slot is a real standby SIM.
+      sims: [
+        { slot: 1, card_state: 'present', present: true, usim_ready: true, active: true, state: 'active' },
+        { slot: 2, card_state: 'present', present: true, usim_ready: true, active: false, state: 'standby' },
+      ],
     },
   };
 };

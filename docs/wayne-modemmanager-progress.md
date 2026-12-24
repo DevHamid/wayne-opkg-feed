@@ -197,6 +197,30 @@ the gate suite — `check-page-acl.py`, `check-vendored.py`, both page simulator
 Verified locally: frontend build, chart/client/label tests, ACL, vendor, both
 page simulators and the persistence gate. Not verified on the phone.
 
+## 2026-12-24 — both SIM slots on screen, one signal (1.3.19-r1)
+
+The home cellular card showed one signal, so a dual-SIM phone looked single-SIM.
+The modem, however, activates one UIM session at a time — that is exactly what the
+SIM switch does — so only the primary slot is registered on a network.
+
+| Where | What it shows now |
+| --- | --- |
+| Home, Cellular card | one tile per slot: `SIM 1 · Telkomsel · −89 dBm` with the bars, `SIM 2 · standby · no signal · —` |
+| Cellular page | a SIM slots card: card present/absent, USIM ready, operator, RSRP, SNR per slot, plus a one-line note explaining why the standby slot has no numbers |
+
+The standby slot deliberately gets no signal. Copying the active slot's bars (or
+printing zeros) would claim a measurement the radio cannot produce: the second
+SIM holds a card but is not registered. Its tile says so in words instead.
+
+The slot list comes from the same `qmicli --uim-get-card-status` sample the SIM
+switch already relies on, exposed as `cellular.sims` (`slot`, `card_state`,
+`present`, `usim_ready`, `active`, `state`). If qmicli has never answered, the card
+says the inventory is unknown rather than inventing two slots.
+
+Verified: dev shell renders of both cards and the gate suite (ACL, vendor, both
+page simulators, `test-sims.mjs` (new), `test-clients.mjs`, chart metrics, labels).
+Not verified on the phone.
+
 ## Next steps, in order
 
 1. ~~Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the

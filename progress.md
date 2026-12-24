@@ -43,3 +43,11 @@ Verified in the dev shell (named phone, unnamed phone, wired lease) and locally:
 - Backend: when vnstat has days but no months entry, the newest day-bucket month is summed instead of returning a null month.
 
 Local gates: frontend build, `test-wifi-chart-metrics.mjs`, `test-clients.mjs`, `test-wifi-labels.mjs`, ACL, vendor, both page simulators, persistence toggle. Device verification still pending.
+
+## 2026-12-24 — both SIM slots shown, one signal (1.3.19-r1)
+
+The home cellular card now lists every SIM slot instead of one: the active slot with its operator, bars and dBm, and the standby slot with its card state and "no signal". The Cellular page has a SIM slots card with card present/USIM ready, operator, RSRP and SNR per slot.
+
+The standby slot gets no numbers on purpose. This modem activates one UIM session at a time — that is what the SIM switch moves — so only the primary slot is registered on a network; printing bars for the other slot would claim a measurement the radio cannot make. The tile says so in words.
+
+Verified in the dev shell (two tiles on Home, SIM slots card on Cellular) and locally with a new `test-sims.mjs` gate plus the existing ones. 1.3.19-r1 also carries the vnstat month fallback and the Messages shortcut from the previous commit, which had no build of their own. Not verified on the phone.

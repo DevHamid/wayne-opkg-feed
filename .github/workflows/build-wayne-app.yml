@@ -27,8 +27,8 @@ permissions:
 env:
   PKG: luci-app-wayne-modemmanager
   PKG_DIR: packages/luci-app-wayne-modemmanager
-  IPK_VERSION: 1.3.18-r1
-  APK_VERSION: 1.3.18-r1
+  IPK_VERSION: 1.3.19-r1
+  APK_VERSION: 1.3.19-r1
   NODE_MAJOR: '26'
   RUST_CHANNEL: stable
   RUST_TARGET: aarch64-unknown-linux-musl
@@ -122,6 +122,9 @@ jobs:
 
       - name: Gate — client list joins assoclist with the dhcp lease table
         run: node "feed/${PKG_DIR}/tools/test-clients.mjs"
+
+      - name: Gate — one signal, one active SIM slot
+        run: node "feed/${PKG_DIR}/tools/test-sims.mjs"
 
       - name: Gate — page simulators
         run: |

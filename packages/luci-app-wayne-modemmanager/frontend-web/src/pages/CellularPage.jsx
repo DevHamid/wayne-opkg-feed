@@ -212,6 +212,42 @@ export default function CellularPage({ v, onSim, onSimSlot, onRestart, busy }) {
         {apnMsg ? <p role="status" className="mt-2 text-xs font-bold">{apnMsg}</p> : null}
       </div>
 
+      {/* #### Explanation: every slot the modem can read, side by side. The modem
+          registers on one slot at a time, so the standby slot carries a card and
+          no network; printing bars for it would invent a reading. */}
+      <div className="glass-card">
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[15px] font-extrabold">📶 SIM slots</span>
+          <span className="chip">{v.cell.simBadge || DASH}</span>
+        </div>
+        <p className="text-[11px] font-bold text-[#8b9098] mb-3">
+          this modem registers on one slot at a time; a standby slot has a card but no network of its own
+        </p>
+        {v.cell.sims.length ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {v.cell.sims.map((s) => (
+              <div key={s.slot} className={`rounded-[18px] p-3.5 ${s.active ? 'bg-brandGreen/10' : 'bg-black/[0.045] dark:bg-white/[0.06]'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-extrabold">SIM {s.slot}</span>
+                  <span className={`chip ${s.active ? '!bg-brandGreen/20 !text-brandGreen' : ''}`}>{s.state}</span>
+                </div>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  <div className="kv-row"><span>Card</span><span className="font-extrabold">{s.present ? 'present' : 'absent'}{s.usimReady ? ' • USIM ready' : ''}</span></div>
+                  <div className="kv-row"><span>Operator</span><span className="font-extrabold">{s.operator || DASH}</span></div>
+                  <div className="kv-row"><span>RSRP</span><span className="font-extrabold tabular-nums">{s.active ? fmt(s.signal?.rsrp, 0, 'dBm') : DASH}</span></div>
+                  <div className="kv-row"><span>SNR</span><span className="font-extrabold tabular-nums">{s.active ? fmt(s.signal?.snr, 1, 'dB') : DASH}</span></div>
+                </div>
+                <p className="mt-2 text-[10.5px] font-semibold text-[#8b9098] leading-snug">{s.note}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs font-bold text-[#6b7280]">
+            No slot inventory: qmicli UIM has not answered since boot (the switch capability is unknown until it does).
+          </p>
+        )}
+      </div>
+
       {/* SIM slot + network-mode lock — merged in from the old Radio page */}
       <div className="glass-card">
         <div className="flex items-center justify-between gap-2 mb-3">

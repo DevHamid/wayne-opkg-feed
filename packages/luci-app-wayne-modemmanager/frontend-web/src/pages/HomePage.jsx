@@ -206,12 +206,40 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
             <div>
               <div className="text-[1.75rem] font-black tracking-tight">{airplane ? 'Radio Off (Airplane)' : cell.operator || DASH}</div>
               <div className="text-[13.5px] text-[#686d76] dark:text-gray-400 font-semibold mt-1">
-                {cell.state || DASH} • RSRP {fmt(signal.rsrp, 0, 'dBm')} • SNR {fmt(signal.snr, 1, 'dB')} • SIM {fmt(cell.simSlot, 0)}
+                {cell.state || DASH} • RSRP {fmt(signal.rsrp, 0, 'dBm')} • SNR {fmt(signal.snr, 1, 'dB')} • {cell.simBadge || `SIM ${DASH}`}
               </div>
             </div>
-            <div className="flex items-end gap-1.5 px-4 py-3 rounded-[18px] bg-black/[0.055] dark:bg-white/[0.07]">
-              {[12, 18, 25, 32].map((h, i) => (
-                <span key={h} className={`w-[7px] rounded ${!airplane && signal.bars !== null && i < signal.bars ? 'bg-brandGreen' : 'bg-black/15 dark:bg-white/15'}`} style={{ height: h }} />
+            {/* #### Explanation: one tile per SIM slot the modem reports. Only the
+                active slot is registered, so only it gets bars and a dBm value; a
+                standby slot shows its card state and "no signal" instead of a
+                second set of bars the radio cannot produce. */}
+            <div className="flex flex-col gap-2 min-w-[212px]">
+              {(cell.sims.length ? cell.sims : [{ slot: cell.simSlot, active: true, state: 'active', signal, operator: cell.operator }]).map((s) => (
+                <div
+                  key={s.slot ?? 'sim'}
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[16px] ${s.active ? 'bg-brandGreen/10' : 'bg-black/[0.045] dark:bg-white/[0.06]'}`}
+                >
+                  <span className="text-[12px] font-extrabold leading-tight">
+                    SIM {s.slot ?? DASH}
+                    <span className={`block text-[10.5px] font-bold ${s.active ? 'text-brandGreen' : 'text-[#8b9098]'}`}>
+                      {s.active ? (s.operator || 'registered') : s.state === 'empty' ? 'no card' : 'standby'}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {s.active ? (
+                      <span className="flex items-end gap-1">
+                        {[12, 18, 25, 32].map((h, i) => (
+                          <span key={h} className={`w-[6px] rounded ${!airplane && signal.bars !== null && i < signal.bars ? 'bg-brandGreen' : 'bg-black/15 dark:bg-white/15'}`} style={{ height: h }} />
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="text-[10.5px] font-bold text-[#8b9098]">no signal</span>
+                    )}
+                    <span className="text-[13px] font-black tabular-nums w-[58px] text-right">
+                      {s.active && !airplane ? fmt(signal.rsrp, 0, 'dBm') : DASH}
+                    </span>
+                  </span>
+                </div>
               ))}
             </div>
           </div>

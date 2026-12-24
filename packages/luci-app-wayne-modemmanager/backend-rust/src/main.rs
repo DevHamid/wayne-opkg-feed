@@ -956,6 +956,39 @@ fn sim_switch_capability(modem: &Option<Value>) -> (Option<i64>, bool, Option<f6
     capability_from(&c)
 }
 
+// #### Explanation: this modem registers on one slot at a time (the switch moves
+// the UIM session and re-registers), so only the primary GW slot has a network
+// and a signal. The other slot still has a readable card, and saying "standby,
+// no signal while the modem is on slot 1" is the honest reading -- inventing a
+// second set of bars would be a lie about what the radio can do.
+fn sim_slots(modem: &Option<Value>) -> Vec<Value> {
+    let Some(c) = sim_cache().or_else(|| sample_uim(modem)) else {
+        return Vec::new();
+    };
+    let primary = c["primary_gw_slot"].as_i64();
+    let mut out = Vec::new();
+    for s in c["slots"].as_array().cloned().unwrap_or_default() {
+        let Some(slot) = s["slot"].as_i64() else {
+            continue;
+        };
+        let card = s["card_state"].as_str().unwrap_or("unknown");
+        let ready = s["applications"].as_array().is_some_and(|apps| {
+            apps.iter()
+                .any(|a| a["type"].as_str() == Some("usim") && a["aid"].as_str().is_some())
+        });
+        let active = primary == Some(slot);
+        out.push(json!({
+            "slot": slot,
+            "card_state": card,
+            "present": card == "present",
+            "usim_ready": ready,
+            "active": active,
+            "state": if active { "active" } else if card == "present" { "standby" } else { "empty" },
+        }));
+    }
+    out
+}
+
 // #### Explanation: dnsmasq keeps the active IPv4 leases here. iwinfo knows the
 // radio link but not the name or address a client got, so the Wi-Fi page reads
 // both: assoclist for signal/rate, this file for hostname/IP. A malformed line is
@@ -1078,6 +1111,7 @@ fn get_all() -> Value {
             "data": modem_state.as_deref().map(|s| s == "connected"),
             "sim_slot": sim_slot,
             "sim_switch": sim_switch,
+            "sims": sim_slots(&modem),
             "sim_cache_age_s": sim_age,
             "network_mode": if modem.is_some() { current_modes() } else { None },
             "reapply_boot": uci_str("wayne-radio.main.reapply_boot") == Some("1".to_string()),

@@ -280,3 +280,22 @@ Rules the code enforces:
 - Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
   duplicate MAC, countdown).
 
+### SIM slots (1.3.19-r1)
+
+- **One registration, so one signal.** The modem activates a single UIM session
+  (that is what the SIM switch moves and what `SIM_STATE_FILE` records), therefore
+  exactly one slot is registered on a network. `sim_slots()` in the backend reports
+  every slot qmicli can see — `card_state`, USIM readiness, which one is primary —
+  and the active slot alone inherits `cellular.signal`.
+- **A standby slot must never borrow the active slot's numbers.** `lib/sims.js`
+  gives the standby row `signal: null` and the note "card present, standby: the
+  modem is registered on another slot, so there is no signal to read". Bars or a
+  dBm value there would claim a measurement the radio cannot make.
+- The Home cellular card draws one tile per slot (`SIM 1 · Telkomsel · −89 dBm`
+  with bars, `SIM 2 · standby · no signal · —`), and the Cellular page has a SIM
+  slots card with card state, USIM readiness, operator, RSRP and SNR per slot.
+- If qmicli never answers, `cellular.sims` is empty and the card says the slot
+  inventory is unknown instead of showing a guessed pair of slots.
+- Pinned by `tools/test-sims.mjs` (active-slot merge, standby nulls, empty slot,
+  sort by slot, badge text, missing operator).
+

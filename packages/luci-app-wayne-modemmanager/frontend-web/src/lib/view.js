@@ -5,6 +5,7 @@ import { num, pctOf } from './format';
 import { series, latest, pctPerMinute } from './series';
 import { wifiChartMetrics, wifiStrength } from './wifiMetrics';
 import { mergeWifiClients } from './wifiClients';
+import { simBadge, simRows } from './sims';
 
 const bandOf = (mhz) => {
   const f = num(mhz);
@@ -91,6 +92,14 @@ export function buildView(t) {
   const swapTotalB = num(s?.swap?.total);
   const swapFreeB = num(s?.swap?.free);
   const wifiMetrics = wifiChartMetrics(t.wifi?.devices || []);
+  // #### Explanation: every slot the backend could read, with the live signal on
+  // the active one only (the modem registers on a single slot at a time).
+  const simsList = simRows(d?.cellular?.sims, {
+    operator: d?.cellular?.operator || null,
+    state: d?.cellular?.state || null,
+    registration: d?.cellular?.registration || null,
+    signal: { rsrp: num(sig?.rsrp), rsrq: num(sig?.rsrq), rssi: num(sig?.rssi), snr: num(sig?.snr), pct: sigPct },
+  });
 
   const net = (() => {
     const list = Array.isArray(t.ifaces?.interface) ? t.ifaces.interface : [];
@@ -173,6 +182,8 @@ export function buildView(t) {
       simSlot: num(d?.cellular?.sim_slot),
       simSwitch: typeof d?.cellular?.sim_switch === 'boolean' ? d.cellular.sim_switch : null,
       simAgeS: num(d?.cellular?.sim_cache_age_s),
+      sims: simsList,
+      simBadge: simBadge(simsList),
       networkMode: typeof d?.cellular?.network_mode === 'string' ? d.cellular.network_mode : null,
       reapplyBoot: typeof d?.cellular?.reapply_boot === 'boolean' ? d.cellular.reapply_boot : null,
     },
