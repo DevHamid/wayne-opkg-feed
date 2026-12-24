@@ -86,7 +86,10 @@ export default function App() {
     ticks.current += 1;
     const n = ticks.current;
     if (n === 1 || n % 8 === 0) refreshSystem();
-    if (n === 1 || n % 4 === 0) refreshWifi();
+    // The chart sample is taken below, so the Wi-Fi refresh has to finish first:
+    // otherwise every sample reads the previous assoclist and a fresh link shows
+    // "collecting samples" for a whole poll window.
+    if (n === 1 || n % 4 === 0) await refreshWifi();
     if (n === 2 || n % 20 === 0) refreshUsage();
     if (n === 1 || n % 12 === 0) refreshIdentity();
     if (!data) {
@@ -276,7 +279,7 @@ export default function App() {
         </main>
       </div>
 
-      <DuoRail clock={clock} v={view} activePage={page} onNavigate={setPage} hostname={hostname} />
+      <DuoRail clock={clock} v={view} dark={dark} activePage={page} onNavigate={setPage} hostname={hostname} />
     </div>
   );
 }

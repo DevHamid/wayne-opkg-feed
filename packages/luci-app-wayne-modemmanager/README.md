@@ -237,3 +237,27 @@ Rules the code enforces:
 - **Wi-Fi rail strength has one source**: `wifiStrength()` in `lib/wifiMetrics.js`
   (0 is reserved for "Wi-Fi off"; a weak-but-linked station lights one arc).
 
+### Client list (1.3.17-r1)
+
+- **Two sources, one row.** The Wi-Fi page lists a client once, joined on the MAC:
+  `iwinfo assoclist` gives signal, expected throughput, PHY rate, idle and the
+  byte counters; the dhcp lease table gives the name and the IPv4 address.
+  The lease rows are parsed in the backend (`parse_dhcp_lease()` reading
+  `/tmp/dhcp.leases`, exposed as `get_all().wifi.leases`) and joined in
+  `lib/wifiClients.js`. This is why no `luci-rpc` grant is needed — the same
+  answer without a second ubus object or a per-poll RPC.
+- **dnsmasq writes `*` for a client that never sent a hostname.** The backend
+  turns it into `null`, so the row shows the address instead of an asterisk.
+- **A lease without an associated station is still a client.** A sleeping phone
+  keeps its address; those rows are listed after the associated ones and say
+  "not associated" rather than being dropped or counted as a station.
+- **`expires` is an absolute epoch second.** `leaseRemainingS()` renders the
+  countdown; `0` (or a missing value) is a permanent lease, printed as "lease
+  without expiry", never as "expired".
+- **The stock page's "Reserve IP" is not ported.** It writes a `dhcp` host
+  section, which is a config change and needs its own confirmation gate; the
+  card stays read-only until that exists. The IAID/DUID columns were dropped on
+  purpose — with no IPv6 leases they printed rows of dashes.
+- Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
+  duplicate MAC, countdown).
+

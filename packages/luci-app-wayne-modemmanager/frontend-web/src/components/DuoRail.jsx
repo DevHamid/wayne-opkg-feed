@@ -9,11 +9,27 @@ export const NAV_ITEMS = [
   { id: 'usage', label: 'Status', icon: 'M3 3v18h18M7 15l4-4 4 3 5-6' },
   { id: 'cellular', label: 'Cellular', icon: 'M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 20V4' },
   { id: 'wifi', label: 'Wi-Fi', icon: 'M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01' },
+  // MynaUI chat-messages, the same glyph the SMS manager uses for its inbox.
+  // It is a LuCI page, not a React tab, so the item carries an href.
+  { id: 'messages', label: 'Messages', href: 'admin/modem/luci-app-sms-manager', icon: 'M5 12a5 5 0 0 1 7 7m-7-7a5 5 0 0 0-2 4a5 5 0 0 0 .224 1.483c.272.88.076 1.86-.099 2.784a.468.468 0 0 0 .592.539c.848-.232 1.691-.43 2.557-.112A5 5 0 0 0 8 21a4.99 4.99 0 0 0 4-2m-7-7c0-4.685 2.875-9 8-9a8 8 0 0 1 7.532 10.7c-.476 1.326.037 3.102.337 4.568a.451.451 0 0 1-.584.526c-1.312-.41-2.852-.986-4.085-.466c-1.334.562-2.736.672-4.2.672' },
   { id: 'battery', label: 'Battery', icon: 'M2 7h17v10H2zM22 11v2' },
   { id: 'storage', label: 'Storage', icon: 'M12 2a9 3 0 1 0 0 6 9 3 0 1 0 0-6zM3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5' },
   { id: 'system', label: 'System', icon: 'M4 4h16v16H4zM9 9h6v6H9z' },
   { id: 'thermal', label: 'Thermal', icon: 'M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z' },
 ];
+
+// #### Explanation: LuCI may be mounted below a prefix; ask its own URL helper
+// first and fall back to the stock /cgi-bin/luci path only when it is absent.
+export function luciUrl(path) {
+  try {
+    if (typeof window !== 'undefined' && window.L && typeof window.L.url === 'function') {
+      return window.L.url(path);
+    }
+  } catch (_) {
+    // fall through to the stock path
+  }
+  return `/cgi-bin/luci/${path}`;
+}
 
 // #### Explanation: the theme owns the navigation, so we drive its own controls
 // instead of drawing a second drawer. shadcn splits the two cases: below 768px
@@ -60,23 +76,33 @@ export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
           <div className="flex flex-col gap-0.5 mt-1">
             {NAV_ITEMS.map((item) => {
               const active = activePage === item.id;
-              return (
+              const className = `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left transition ${
+                active
+                  ? 'bg-brandGreen text-white shadow'
+                  : 'text-[#1c1e22] dark:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10'
+              }`;
+              const body = (
+                <>
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d={item.icon} />
+                  </svg>
+                  <span>{item.label}</span>
+                </>
+              );
+              return item.href ? (
+                <a key={item.id} href={luciUrl(item.href)} onClick={() => setOpen(false)} className={className}>
+                  {body}
+                </a>
+              ) : (
                 <button
                   key={item.id}
                   onClick={() => {
                     onNavigate(item.id);
                     setOpen(false);
                   }}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-left transition ${
-                    active
-                      ? 'bg-brandGreen text-white shadow'
-                      : 'text-[#1c1e22] dark:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10'
-                  }`}
+                  className={className}
                 >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d={item.icon} />
-                  </svg>
-                  <span>{item.label}</span>
+                  {body}
                 </button>
               );
             })}
@@ -87,7 +113,7 @@ export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
   );
 }
 
-export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) {
+export default function DuoRail({ clock, v, dark = false, activePage, onNavigate, hostname }) {
   const batPct = v?.bat?.pct ?? null;
   // #### Explanation: the rail's top dot used to be a fixed near-black circle
   // with a grey ring, which read as a phone camera punch-hole. It now reports
@@ -123,6 +149,7 @@ export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) 
             wifiOn={v?.wifi?.enabled === true}
             wifiStrength={v?.wifi?.strength ?? 0}
             airplane={v?.airplane?.requested === true}
+            dark={dark}
             className="w-[42px] h-[42px] md:w-[50px] md:h-[50px]"
           />
         </button>
@@ -137,20 +164,24 @@ export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) 
             the device, so the rail keeps only the brand. */}
         {NAV_ITEMS.map((item) => {
           const active = activePage === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onNavigate(item.id)}
-              className={`w-11 md:w-[54px] py-1.5 px-1 rounded-[18px] flex flex-col items-center gap-0.5 transition ${
-                active
-                  ? 'bg-brandGreen text-white shadow-[0_8px_18px_rgba(22,184,100,0.35)] scale-[1.03]'
-                  : 'text-[#686d76] dark:text-gray-400 hover:bg-black/10 dark:hover:bg-white/10'
-              }`}
-            >
+          const className = `w-11 md:w-[54px] py-1.5 px-1 rounded-[18px] flex flex-col items-center gap-0.5 transition ${
+            active
+              ? 'bg-brandGreen text-white shadow-[0_8px_18px_rgba(22,184,100,0.35)] scale-[1.03]'
+              : 'text-[#686d76] dark:text-gray-400 hover:bg-black/10 dark:hover:bg-white/10'
+          }`;
+          const body = (
+            <>
               <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d={item.icon} />
               </svg>
               <span className="text-[8.5px] md:text-[9.5px] font-bold">{item.label}</span>
+            </>
+          );
+          return item.href ? (
+            <a key={item.id} href={luciUrl(item.href)} className={className}>{body}</a>
+          ) : (
+            <button key={item.id} onClick={() => onNavigate(item.id)} className={className}>
+              {body}
             </button>
           );
         })}

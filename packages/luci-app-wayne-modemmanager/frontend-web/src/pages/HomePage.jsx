@@ -10,10 +10,16 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
   const { bat, signal, cell, wifi, usage, mem } = v;
   const airplane = v.airplane.requested === true;
   const month = usage?.month || null;
-  const cellMonth = month?.cellular || null;
-  const wifiMonth = month?.wifi || null;
+  // #### Explanation: vnstat may have a lifetime total before it has a month
+  // bucket (a fresh database, or the /proc/net/dev fallback). The Status page
+  // already renders that total; the Home cards must use the same source instead
+  // of showing an empty ring. The source chip says "since boot" when that is
+  // what the number really is.
+  const cellMonth = month?.cellular || usage?.cellular || null;
+  const wifiMonth = month?.wifi || usage?.wifi || null;
+  const usageSource = usage?.source || null;
+  const usageIsSinceBoot = usageSource === 'proc_net_dev';
   const quota = usage?.quota || null;
-  const quotaPct = typeof quota?.pct === 'number' ? quota.pct : null;
   const dev = wifi.devices?.[0] || null;
 
   const statusLabel = airplane
@@ -73,11 +79,19 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
 
   const cellUsed = cellMonth ? (cellMonth.rx_bytes || 0) + (cellMonth.tx_bytes || 0) : null;
   const wifiTotal = wifiMonth ? (wifiMonth.rx_bytes || 0) + (wifiMonth.tx_bytes || 0) : null;
-  const quotaFrac = typeof quotaPct === 'number' ? Math.max(0, Math.min(100, quotaPct)) : 0;
   // #### Explanation: both rings measure against the SAME monthly quota — the
   // outer ring is cellular, the inner ring is Wi-Fi — instead of the inner arc
   // being a fixed 62% of the outer one (which was decoration, not a reading).
   const quotaBytes = typeof quota?.monthly_gb === 'number' && quota.monthly_gb > 0 ? quota.monthly_gb * 1e9 : null;
+  // A vnstat fallback total has no quota figure of its own; derive the used
+  // share from the same bytes the card prints rather than leaving the ring empty.
+  const quotaUsedGb = typeof quota?.used_gb === 'number'
+    ? quota.used_gb
+    : quotaBytes !== null && cellUsed !== null ? cellUsed / 1e9 : null;
+  const quotaPct = typeof quota?.pct === 'number'
+    ? quota.pct
+    : quotaBytes !== null && quotaUsedGb !== null ? (quotaUsedGb * 1e9 / quotaBytes) * 100 : null;
+  const quotaFrac = typeof quotaPct === 'number' ? Math.max(0, Math.min(100, quotaPct)) : 0;
   const cellShare = quotaPct !== null ? quotaFrac : pctOf(cellUsed, quotaBytes);
   const wifiShareOfQuota = pctOf(wifiTotal, quotaBytes);
   const arcLen = (share, radius) => (share === null ? 0 : (Math.max(0, Math.min(100, share)) / 100) * 2 * Math.PI * radius);
@@ -88,6 +102,9 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
   // dot, so an empty month drew two stray bullets inside the ring.
   const ARC_MIN = 1.5;
   const monthUnknown = cellMonth === null && wifiMonth === null;
+  const quotaLabel = quotaPct === null
+    ? usageIsSinceBoot ? 'since boot' : DASH
+    : `${fmt(quotaPct, 0)}% Quota`;
 
   return (
     <div className="flex flex-col gap-5">
@@ -201,7 +218,7 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
         </div>
 
         <div className="glass-card cursor-pointer" onClick={() => onNavigate('usage')}>
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold"><span className="text-brandPink">📱</span> Mobile Data (month)</span><span className="chip !bg-brandPink/15 !text-brandPink">{quotaPct === null ? DASH : `${fmt(quotaPct, 0)}% Quota`}</span></div>
+          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold"><span className="text-brandPink">📱</span> Mobile Data (month)</span><span className="chip !bg-brandPink/15 !text-brandPink">{quotaLabel}</span></div>
           <div className="relative flex items-center justify-center h-[124px]">
             <svg width="116" height="116" viewBox="0 0 120 120">
               <circle cx="60" cy="60" r="46" fill="none" className="stroke-black/[0.06] dark:stroke-white/[0.08]" strokeWidth="14" />
@@ -214,12 +231,14 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
               )}
             </svg>
             <div className="absolute text-center">
-              <div className="text-xl font-black">{quota?.used_gb === undefined || quota?.used_gb === null ? DASH : fmt(quota.used_gb, 2)}</div>
+              <div className="text-xl font-black">{quotaUsedGb === null ? DASH : fmt(quotaUsedGb, 2)}</div>
               <div className="text-[11px] font-bold text-[#686d76]">GB / {fmt(quota?.monthly_gb, 0)} GB</div>
             </div>
           </div>
           {monthUnknown ? (
-            <p className="text-[11.5px] font-bold text-[#989da6] text-center mt-1.5">vnstat has no month total yet — nothing counted this month</p>
+            <p className="text-[11.5px] font-bold text-[#989da6] text-center mt-1.5">
+              {usageIsSinceBoot ? 'since boot — vnstat has no month bucket yet' : 'vnstat has no month total yet — nothing counted this month'}
+            </p>
           ) : (
             <div className="flex justify-between text-xs font-bold mt-1.5"><span className="text-brandPink">↓ {fmtBytes(cellMonth?.rx_bytes)}</span><span className="text-brandBlue">↑ {fmtBytes(cellMonth?.tx_bytes)}</span></div>
           )}
@@ -244,7 +263,7 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
               <div>
                 <div className="text-2xl font-black">{fmtBytes(wifiTotal)}</div>
                 <div className="text-xs font-bold text-[#686d76]">
-                  {dev?.band || DASH} • {dev?.bitrateKbps === null || dev?.bitrateKbps === undefined ? (htLabel(dev?.htmode) || DASH) : fmtKbps(dev.bitrateKbps)}
+                  {dev?.band || DASH} • {fmtKbps(dev?.bitrateKbps ?? wifi.linkKbps)}
                 </div>
               </div>
               <div className="chip w-fit">SSID: {dev?.ssid || DASH}</div>

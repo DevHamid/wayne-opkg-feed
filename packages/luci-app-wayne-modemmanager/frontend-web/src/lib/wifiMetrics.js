@@ -13,21 +13,33 @@ export function wifiStrength(dbm) {
 
 // AP signal/rate are per associated client, not properties of the AP itself.
 // In STA mode iwinfo info() describes this device's upstream link directly.
+// The vendor qcacld driver does not always set NL80211_STA_FLAG_AUTHORIZED in
+// its station dump, so an empty authorized set is not proof of no clients:
+// fall back to every measured station instead of blanking the chart.
 export function wifiChartMetrics(devices = []) {
   const dev = devices[0];
-  if (!dev) return { signalDbm: null, expectedThroughputKbps: null };
+  if (!dev) return { signalDbm: null, expectedThroughputKbps: null, rateSource: null };
   const mode = String(dev.mode || '').toLowerCase();
   if (mode.includes('client') || mode.includes('managed') || mode.includes('station')) {
     return {
       signalDbm: validSignal(dev.signal) ? dev.signal : null,
       expectedThroughputKbps: validRate(dev.bitrateKbps) ? dev.bitrateKbps : null,
+      rateSource: validRate(dev.bitrateKbps) ? 'sta_bitrate' : null,
     };
   }
-  const clients = (dev.clients || []).filter((client) => client.authorized !== false);
-  const signals = clients.map((client) => client.signal).filter(validSignal);
-  const rates = clients.map((client) => client.thrKbps).filter(validRate);
+  const all = Array.isArray(dev.clients) ? dev.clients : [];
+  const measured = all.filter((client) =>
+    validSignal(client.signal) || validRate(client.thrKbps) || validRate(client.rateKbps));
+  const authorized = measured.filter((client) => client.authorized === true);
+  const source = authorized.length ? authorized : measured;
+  const signals = source.map((client) => client.signal).filter(validSignal);
+  const expected = source.map((client) => client.thrKbps).filter(validRate);
+  const links = source.map((client) => client.rateKbps).filter(validRate);
+  const throughput = expected.length ? expected.reduce((sum, value) => sum + value, 0) : null;
+  const link = links.length ? links.reduce((sum, value) => sum + value, 0) : null;
   return {
     signalDbm: signals.length ? signals.reduce((sum, value) => sum + value, 0) / signals.length : null,
-    expectedThroughputKbps: rates.length ? rates.reduce((sum, value) => sum + value, 0) : null,
+    expectedThroughputKbps: throughput ?? link,
+    rateSource: throughput !== null ? 'expected_throughput' : link !== null ? 'client_rate' : null,
   };
 }

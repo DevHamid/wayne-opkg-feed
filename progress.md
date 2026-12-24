@@ -24,3 +24,13 @@ The DHCP-leases page with the underlined "Reserve IP" button is the stock LuCI p
 Also corrected: a link under 1000 kbit/s was labelled Mbps (540 kbit/s printed "540 Mbps").
 
 Every fix was rendered and screenshotted in the dev shell, including the empty-month and access-point cases. Gates green locally: `check-page-acl.py` (19 methods), `check-vendored.py`, both page simulators, and the new `tools/test-wifi-labels.mjs`. 1.3.16-r1 is pushed; publication and one look on the device are the remaining steps.
+
+## 2026-12-24 — Wi-Fi page now shows clients by name (1.3.17-r1)
+
+The Wi-Fi page listed a client as a MAC address and a signal. It now joins the iwinfo assoclist with dnsmasq's lease table (parsed in the backend from `/tmp/dhcp.leases`, shipped inside `get_all().wifi.leases`) and shows one row per device: name, address, MAC, signal, expected throughput, idle time and the real lease countdown. A lease whose station is asleep is still listed, marked "not associated"; a client without a name shows its address instead of dnsmasq's `*`.
+
+The stock page's "Reserve IP" button is not ported — it writes a dhcp host section, which is a config change and needs its own confirmation gate. The IAID/DUID columns were dropped; with no IPv6 leases they printed rows of dashes.
+
+Also in this build: the Wi-Fi chart no longer samples the previous poll's assoclist (that is why cards sat on "collecting samples"), falls back to the negotiated PHY rate when the driver omits expected throughput, survives the vendor driver's missing AUTHORIZED flag, and reports which rate it used.
+
+Verified in the dev shell (named phone, unnamed phone, wired lease) and locally: ACL gate, vendor gate, both page simulators, `test-wifi-chart-metrics.mjs` (5 cases), `test-wifi-labels.mjs`, `test-clients.mjs`. 1.3.17-r1 is pushed for the CI build; nothing is claimed for the phone yet.

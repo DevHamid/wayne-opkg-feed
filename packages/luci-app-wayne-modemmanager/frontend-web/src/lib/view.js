@@ -35,11 +35,15 @@ export const wifiDevice = (info, assoc, device) => ({
   clients: Array.isArray(assoc?.results)
     ? assoc.results.map((c) => ({
         mac: c.mac || null,
-        authorized: c.authorized === true,
+        authorized: typeof c.authorized === 'boolean' ? c.authorized : null,
         signal: num(c.signal),
         inactiveS: num(c.inactive),
         connectedS: num(c.connected_time),
         thrKbps: num(c.thr),
+        // iwinfo reports the negotiated PHY rate in rx/tx.rate (kbit/s). It is a
+        // real measured rate and the fallback when the driver omits expected
+        // throughput (thr).
+        rateKbps: num(c.tx?.rate) ?? num(c.rx?.rate),
         rxBytes: num(c.rx?.bytes),
         txBytes: num(c.tx?.bytes),
       }))
@@ -85,6 +89,7 @@ export function buildView(t) {
 
   const swapTotalB = num(s?.swap?.total);
   const swapFreeB = num(s?.swap?.free);
+  const wifiMetrics = wifiChartMetrics(t.wifi?.devices || []);
 
   const net = (() => {
     const list = Array.isArray(t.ifaces?.interface) ? t.ifaces.interface : [];
@@ -177,10 +182,13 @@ export function buildView(t) {
       radios: Array.isArray(d?.wifi?.radios) ? d.wifi.radios : [],
       devices: Array.isArray(t.wifi?.devices) ? t.wifi.devices : [],
       scan: Array.isArray(t.wifi?.scan) ? t.wifi.scan : null,
-      // #### Explanation: bars from the station's real RSSI. The thresholds live
-      // in lib/wifiMetrics so the rail and the charts cannot drift apart; a
-      // linked-but-weak station still lights one arc (0 is reserved for Wi-Fi off).
-      strength: wifiStrength(t.wifi?.devices?.[0]?.signal),
+      // #### Explanation: bars from the real link. A Master interface has no
+      // signal of its own, so AP mode uses the average associated-client RSSI;
+      // STA mode uses the station RSSI. The thresholds live in lib/wifiMetrics
+      // so the rail and the charts cannot drift apart; 0 is reserved for Wi-Fi off.
+      strength: wifiStrength(wifiMetrics.signalDbm),
+      linkKbps: wifiMetrics.expectedThroughputKbps,
+      rateSource: wifiMetrics.rateSource,
     },
 
     bt: {

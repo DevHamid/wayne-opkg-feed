@@ -138,6 +138,44 @@ If the phone still shows the old card titles ("Wi-Fi Signal", "Link Speed")
 after installing 1.3.16-r1, the browser is serving its cached copy of the old
 screen — hard-refresh before re-reading anything.
 
+## 2026-12-24 — the Wi-Fi page lists clients by name (1.3.17-r1)
+
+The Wi-Fi page only knew what the radio knew: a MAC address, a signal and a rate.
+The stock LuCI DHCP page knew the rest (hostname, address, lease time) but drew it
+on a page of its own, with an underlined "Reserve IP" button and two columns of
+dashes for IPv6.
+
+The client list now lives on the Wi-Fi page, one row per device:
+
+| Before | Now |
+| --- | --- |
+| `A4:50:46:11:22:33` • -48 dBm • idle 20s • thr 288 Mbps | `devhamid` / `192.168.1.138 • A4:50:46:11:22:33` / -48 dBm • 288 Mbps / lease 59m left • idle 20s |
+| nothing — a client without an iwinfo entry did not exist | the lease is still listed, marked "not associated" (a sleeping phone keeps its address) |
+| nothing — a client without a lease was a bare MAC | the MAC is the fallback label, so the row is never blank |
+
+Where the data comes from: the backend parses `/tmp/dhcp.leases` (dnsmasq's own
+file) and ships it inside `get_all().wifi.leases`, so no new ubus object, no new
+ACL grant and no second RPC per poll; `lib/wifiClients.js` joins it with the
+iwinfo assoclist on the MAC. `*` — dnsmasq's "this client has no name" — becomes
+null. `expires` is an absolute epoch second, so the countdown is real; `0` is a
+permanent lease and prints as "lease without expiry".
+
+Deliberately not ported: the "Reserve IP" button. It writes a `dhcp` host
+section, which is a config change and needs its own confirmation gate — the card
+stays read-only until that exists. The IAID/DUID columns are gone: with no IPv6
+leases they were rows of dashes.
+
+Also in this build: the Wi-Fi chart sample is taken after the assoclist refresh
+(it used to read the previous poll and show "collecting samples" for a whole
+window); the chart falls back to the negotiated PHY rate when the driver omits
+expected throughput and no longer blanks when the vendor driver leaves the
+AUTHORIZED flag unset — and it says which rate it used.
+
+Verified: dev shell render (3 rows: named phone, unnamed phone, wired lease) and
+the gate suite — `check-page-acl.py`, `check-vendored.py`, both page simulators,
+`test-wifi-chart-metrics.mjs` (5 cases), `test-wifi-labels.mjs`,
+`test-clients.mjs`. Not verified on the phone.
+
 ## Next steps, in order
 
 1. ~~Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the

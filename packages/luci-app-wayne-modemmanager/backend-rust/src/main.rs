@@ -956,6 +956,29 @@ fn sim_switch_capability(modem: &Option<Value>) -> (Option<i64>, bool, Option<f6
     capability_from(&c)
 }
 
+// #### Explanation: dnsmasq keeps the active IPv4 leases here. iwinfo knows the
+// radio link but not the name or address a client got, so the Wi-Fi page reads
+// both: assoclist for signal/rate, this file for hostname/IP. A malformed line is
+// skipped, never guessed; `*` is dnsmasq's "no hostname".
+fn parse_dhcp_lease(line: &str) -> Option<Value> {
+    let mut fields = line.split_whitespace();
+    let expires = fields.next()?.parse::<i64>().ok()?;
+    let mac = fields.next()?.to_ascii_lowercase();
+    let ip = fields.next()?.to_string();
+    let hostname = fields.next().unwrap_or("*");
+    Some(json!({
+        "expires": expires,
+        "mac": mac,
+        "ip": ip,
+        "hostname": if hostname == "*" { Value::Null } else { json!(hostname) },
+    }))
+}
+fn dhcp_leases() -> Vec<Value> {
+    read("/tmp/dhcp.leases")
+        .map(|text| text.lines().filter_map(parse_dhcp_lease).collect())
+        .unwrap_or_default()
+}
+
 // #### Explanation: everything the UI polls. Only real reads; a missing node is null.
 fn get_all() -> Value {
     // A modem that is not online cannot answer QMI, so skip the ModemManager and
@@ -1039,7 +1062,7 @@ fn get_all() -> Value {
         "interfaces": interfaces(),
         "memory": memory(),
         "storage": storage(),
-        "wifi": { "available": wireless.is_some(), "enabled": if wireless.is_some() { Some(wifi_enabled) } else { None }, "radios": radio_list },
+        "wifi": { "available": wireless.is_some(), "enabled": if wireless.is_some() { Some(wifi_enabled) } else { None }, "radios": radio_list, "leases": dhcp_leases() },
         "bluetooth": { "supported": bt_supported, "enabled": bt_enabled },
         "airplane": { "requested": airplane_requested, "verified": airplane_verified },
         "cellular": {
@@ -1202,6 +1225,46 @@ fn vnstat_buckets(v: &Value, period: &str) -> (Vec<String>, Vec<(i64, i64)>) {
     }
     (labels, values)
 }
+// #### Explanation: vnstat creates the `months` bucket only after a full month.
+// A fresh database therefore has a real lifetime total and real daily buckets
+// but no month entry, which made the Home "month" cards empty while Status had
+// data. When `months` is missing, sum the days of the newest year/month present.
+fn vnstat_month(v: &Value) -> Option<(i64, i64)> {
+    if let Some(m) = v
+        .pointer("/traffic/months")
+        .and_then(Value::as_array)
+        .and_then(|a| a.last())
+    {
+        return Some((
+            m["rx"].as_i64().unwrap_or(0),
+            m["tx"].as_i64().unwrap_or(0),
+        ));
+    }
+    let days = v.pointer("/traffic/days").and_then(Value::as_array)?;
+    let (year, month) = days
+        .iter()
+        .filter_map(|d| {
+            Some((
+                d.pointer("/date/year")?.as_i64()?,
+                d.pointer("/date/month")?.as_i64()?,
+            ))
+        })
+        .max()?;
+    let mut rx = 0;
+    let mut tx = 0;
+    let mut seen = false;
+    for d in days {
+        if d.pointer("/date/year").and_then(Value::as_i64) == Some(year)
+            && d.pointer("/date/month").and_then(Value::as_i64) == Some(month)
+        {
+            rx += d["rx"].as_i64().unwrap_or(0);
+            tx += d["tx"].as_i64().unwrap_or(0);
+            seen = true;
+        }
+    }
+    seen.then_some((rx, tx))
+}
+
 fn usage_vnstat(period: &str) -> Option<Value> {
     let v = run_json("vnstat", &["--json"])?;
     let ifaces = v.pointer("/interfaces")?.as_array()?;
@@ -1236,14 +1299,10 @@ fn usage_vnstat(period: &str) -> Option<Value> {
                 t[i] += tx;
             }
         }
-        if let Some(m) = iface
-            .pointer("/traffic/months")
-            .and_then(Value::as_array)
-            .and_then(|a| a.last())
-        {
+        if let Some((rx, tx)) = vnstat_month(iface) {
             let e = month.entry(class).or_insert((0, 0));
-            e.0 += m["rx"].as_i64().unwrap_or(0);
-            e.1 += m["tx"].as_i64().unwrap_or(0);
+            e.0 += rx;
+            e.1 += tx;
         }
     }
     let cls = |k: &str| -> Value {
@@ -2094,6 +2153,40 @@ Slot [2]:\n\
         assert_eq!(vals.len(), 2);
         let (_, vals) = vnstat_buckets(&v, "month");
         assert_eq!(vals, vec![(1, 2), (3, 4)]);
+    }
+
+    #[test]
+    fn vnstat_month_falls_back_to_the_newest_day_bucket() {
+        // A fresh vnstat database has days but no months entry; the Home card
+        // must still show the current month instead of an empty ring.
+        let v: Value = serde_json::from_str(
+            r#"{"traffic":{"total":{"rx":999,"tx":999},
+            "days":[{"date":{"year":2026,"month":11,"day":30},"rx":100,"tx":10},
+                    {"date":{"year":2026,"month":12,"day":23},"rx":3,"tx":4},
+                    {"date":{"year":2026,"month":12,"day":24},"rx":5,"tx":6}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(vnstat_month(&v), Some((8, 10)));
+        // Once the months bucket exists it wins, including a real zero.
+        let v: Value = serde_json::from_str(
+            r#"{"traffic":{"days":[{"date":{"year":2026,"month":12,"day":24},"rx":5,"tx":6}],
+            "months":[{"date":{"year":2026,"month":11},"rx":7,"tx":8}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(vnstat_month(&v), Some((7, 8)));
+    }
+
+    #[test]
+    fn dhcp_lease_rows_keep_real_identity() {
+        let row = parse_dhcp_lease("1800000000 a4:50:46:11:22:33 192.168.1.138 devhamid 01:aa:bb").unwrap();
+        assert_eq!(row["mac"], "a4:50:46:11:22:33");
+        assert_eq!(row["ip"], "192.168.1.138");
+        assert_eq!(row["hostname"], "devhamid");
+        assert_eq!(row["expires"], 1800000000i64);
+        let unnamed = parse_dhcp_lease("1800000000 3C:5A:B4:44:55:66 192.168.1.141 *").unwrap();
+        assert!(unnamed["hostname"].is_null());
+        assert_eq!(unnamed["mac"], "3c:5a:b4:44:55:66");
+        assert!(parse_dhcp_lease("not a lease").is_none());
     }
 
     #[test]

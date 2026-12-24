@@ -7,6 +7,7 @@ import AreaChart from '../components/AreaChart';
 import { DASH, fmt, fmtDuration, fmtKbps, fmtMbps } from '../lib/format';
 import { wifiChartMetrics } from '../lib/wifiMetrics';
 import { htLabel } from '../lib/wifiLabel';
+import { leaseRemainingS } from '../lib/wifiClients';
 
 const encLabel = (e) => {
   if (!e) return DASH;
@@ -24,6 +25,11 @@ export default function WifiPage({ v, onScan }) {
   const dev = devices[0] || null;
   const radios = v.wifi.radios || [];
   const clients = dev?.clients;
+  // #### Explanation: one row per device either side knows. The radio gives
+  // signal/rate, dnsmasq's lease gives the name and address; view.js already
+  // joined them (lib/wifiClients), so this page only decides how to print it.
+  const rows = Array.isArray(v.wifi.clients) ? v.wifi.clients : [];
+  const onRadio = rows.filter((r) => r.associated).length;
   const chartMetrics = wifiChartMetrics(devices);
   const apMode = String(dev?.mode || '').toLowerCase() === 'master';
   // #### Explanation: a Master interface has no link rate or signal of its own,
@@ -111,24 +117,47 @@ export default function WifiPage({ v, onScan }) {
       </div>
 
       <div className="glass-card">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[15px] font-extrabold">👥 Connected Clients (iwinfo assoclist)</span>
-          <span className="chip">{clients ? `${clients.length} station${clients.length === 1 ? '' : 's'}` : DASH}</span>
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-[15px] font-extrabold">👥 Clients</span>
+          <span className="chip">
+            {rows.length ? `${onRadio} on Wi-Fi${rows.length > onRadio ? ` • ${rows.length} with a lease` : ''}` : DASH}
+          </span>
         </div>
-        {clients && clients.length ? (
+        <p className="text-[11px] font-bold text-[#8b9098] mb-3">
+          radio from the iwinfo assoclist, name and address from the dhcp lease table
+        </p>
+        {rows.length ? (
           <div className="flex flex-col gap-2.5">
-            {clients.map((c) => (
-              <div className="kv-row" key={c.mac}>
-                <span className="font-mono">{c.mac}</span>
-                <span className="font-extrabold tabular-nums">
-                  {fmt(c.signal, 0, 'dBm')} • idle {fmtDuration(c.inactiveS)} • thr {fmtKbps(c.thrKbps)} • ↓{fmt(c.rxBytes, 0)} B ↑{fmt(c.txBytes, 0)} B
-                </span>
-              </div>
-            ))}
+            {rows.map((r) => {
+              const left = leaseRemainingS(r.expires);
+              const rate = r.thrKbps ?? r.rateKbps;
+              const signal = typeof r.signal === 'number' && r.signal < 0 ? r.signal : null;
+              return (
+                <div className="kv-row" key={r.mac}>
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-extrabold truncate">{r.hostname || r.ip || r.mac}</span>
+                    <span className="text-[11px] font-mono text-[#8b9098] truncate">
+                      {r.ip ? `${r.ip} • ${r.mac}` : r.mac}
+                    </span>
+                  </span>
+                  <span className="text-right tabular-nums">
+                    <span className="font-extrabold">
+                      {r.associated ? `${fmt(signal, 0, 'dBm')} • ${fmtKbps(rate)}` : 'not associated'}
+                    </span>
+                    <span className="block text-[11px] font-bold text-[#8b9098]">
+                      {left !== null ? `lease ${fmtDuration(left)} left` : r.ip ? 'lease without expiry' : 'no lease'}
+                      {r.associated && r.inactiveS !== null ? ` • idle ${fmtDuration(r.inactiveS)}` : ''}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         ) : (
-          <p className="text-xs font-bold text-[#686d76]">
-            {clients === null ? 'iwinfo assoclist unavailable.' : 'iwinfo reports no associated station.'}
+          <p className="text-xs font-bold text-[#6b7280]">
+            {clients === null
+              ? 'iwinfo assoclist unavailable; the dhcp lease table is empty too.'
+              : 'iwinfo reports no associated station, and no dhcp lease is active.'}
           </p>
         )}
       </div>

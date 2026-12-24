@@ -71,7 +71,19 @@ const get_all = () => {
       { mount: '/', total_bytes: 1073741824, used_bytes: 402653184, available_bytes: 671088640 },
       { mount: '/mnt/wayne-userdata', total_bytes: 55360638976, used_bytes: 12884901888, available_bytes: 42475737088 },
     ],
-    wifi: { available: true, enabled: true, radios: [{ name: 'radio0', up: true, pending: false }] },
+    // #### Explanation: the backend parses /tmp/dhcp.leases and ships the rows
+    // inside get_all, so the dev shell reads exactly the shape the phone sends.
+    // `hostname: null` is dnsmasq's '*' (a client that never sent a name).
+    wifi: {
+      available: true,
+      enabled: true,
+      radios: [{ name: 'radio0', up: true, pending: false }],
+      leases: [
+        { expires: Math.floor(Date.now() / 1000) + 3540, mac: 'a4:50:46:11:22:33', ip: '192.168.1.138', hostname: 'devhamid' },
+        { expires: Math.floor(Date.now() / 1000) + 1800, mac: '3c:5a:b4:44:55:66', ip: '192.168.1.141', hostname: null },
+        { expires: Math.floor(Date.now() / 1000) + 7200, mac: 'de:ad:be:ef:00:11', ip: '192.168.1.190', hostname: 'wired-nas' },
+      ],
+    },
     bluetooth: { supported: true, enabled: false },
     airplane: { requested: false, verified: null },
     cellular: {
