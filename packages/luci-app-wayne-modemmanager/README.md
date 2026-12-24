@@ -280,7 +280,7 @@ Rules the code enforces:
 - Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
   duplicate MAC, countdown).
 
-### Rail Wi-Fi glyph (1.3.20-r1)
+### Rail Wi-Fi glyph and signal dots (1.3.21-r1)
 
 - **A lit glyph means the radio is ON, not that a signal was measured.** The rail
   icon (`components/DuoStatusIcon.jsx`) drew its Wi-Fi arcs in the empty-track
@@ -294,6 +294,12 @@ Rules the code enforces:
   tooltip spells the state out (`Wi-Fi on` / `Wi-Fi off` / `Wi-Fi off (airplane)`).
 - `tools/test-wifi-indicator.mjs` pins the table; the build workflow runs it as a
   gate next to the SIM and client tests.
+- **The four signal dots are a straight row, centred on the ring's vertical axis.**
+  They used to be placed on radius 31 at angles `126, 108, 90, 72` — those are not
+  symmetric about 90° (offsets -36, -18, 0, +18), so the row sat low and to the
+  left and hugged the ring. They now sit at y 69 with 8.6 spacing about x=50, and
+  the glyph origin moved 66 → 55 so the glyph+row block is centred inside the
+  ring's inner edge (radius 36.1).
 
 ### SIM slots (1.3.19-r1)
 
