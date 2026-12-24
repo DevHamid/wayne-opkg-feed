@@ -289,19 +289,38 @@ sampled by angle. Everything below is a measurement, converted to the 0–100
 viewBox, not an eyeball estimate.
 
 - Ring: **two arcs**, centre (50, 51), **R 28.9**, stroke **5.5** — gaps of 32°
-  at the top (the percentage) and 42° at the bottom (the dots). A single 264° arc
+  at the top (the percentage) and 46° at the bottom (the dots). A single 264° arc
   put the dots on the stroke and they read as merged with the ring.
 - Percentage: **font-size 20, baseline y 34.4**, so the cap height is 14.5 units
   and the digits sit in the top gap instead of on the ring.
 - Wi-Fi glyph: origin y **61.3** (below the ring centre), inner arc **r 10**,
   outer arc **r 17.4**, wedge **5.9**, stroke 3.5 — the reference's glyph is
   bigger and lower than a glyph centred on the ring.
-- Dots: **r 2.95**, on the ring's radius, at **±10° and ±31° off straight down**,
+- Dots: **r 2.8**, on the ring's radius, at **±10° and ±31° off straight down**,
   inside the bottom gap. They stay data-driven (lit per cellular bar, tier
   coloured); the reference's always-solid row is a rendering of full signal.
 - The rail icon is 50/62 px and the old percentage pill is gone — the number
   lives in the icon, so the pill printed it twice.
 - Missing reading: `—` in the gap, empty track. No default number, no jitter.
+
+### Ring fill direction and dot clearance (1.3.24-r1)
+
+Two defects the owner circled on a screenshot of 1.3.23-r1 on the phone.
+
+- **Fill direction.** The fill walked clockwise from the top gap's right edge, so
+  the last 15 % of a nearly full ring landed at the **top-left** and an 85 %
+  battery read as a ring that never closed ("I circle red, is should full
+  green"). It now anchors at **12 o'clock and grows counter-clockwise**, down the
+  left side first. That is also the reference's convention: its 50 % image has
+  the dark arc on the left and the pale track on the right, which the same
+  angular ink scan confirms (dark 230–320° and across the top, pale 42–132°).
+- **Dot clearance.** The bottom gap went 42° → **46°** and the dots shrank to
+  **r 2.8**, so the row has free space on both sides: 46° − 31° − 5.6° ≈ 9° clear
+  of each ring end, ~12° between neighbouring dots.
+- **Dot order.** They were listed `[-31, -10, 10, 31]`, which runs **right to
+  left** on screen — 0° is up, so 180° − 31° = 149° is down-right — and with
+  three bars lit the pale dot sat at the left. The list is now
+  `[31, 10, -10, -31]`, so the lit bars grow from the left like a signal meter.
 
 ### Rail Wi-Fi glyph and signal dots (1.3.21-r1)
 

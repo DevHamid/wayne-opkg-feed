@@ -48,12 +48,17 @@ export default function DuoStatusIcon({
   // single 264° arc put the dots on top of the stroke, where they read as merged
   // with the ring — the exact complaint this layout answers. Angles below are
   // degrees clockwise from 12 o'clock; -90° converts them to cos/sin space.
-  const GAP_TOP = 32, GAP_BOT = 42;
+  const GAP_TOP = 32, GAP_BOT = 46;
   const SEGS = [[GAP_TOP, 180 - GAP_BOT], [180 + GAP_BOT, 360 - GAP_TOP]];
   const toSvg = (deg) => deg - 90;
   const segPath = (a, b) => {
     const [x0, y0] = pt(R, toSvg(a)), [x1, y1] = pt(R, toSvg(b));
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+  };
+  // same arc walked the other way (sweep 0), from the high angle down to the low
+  const segPathCCW = (hi, lo) => {
+    const [x0, y0] = pt(R, toSvg(hi)), [x1, y1] = pt(R, toSvg(lo));
+    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${hi - lo > 180 ? 1 : 0} 0 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   };
   const TRACK = SEGS.map(([a, b]) => segPath(a, b));
 
@@ -62,18 +67,21 @@ export default function DuoStatusIcon({
   const segLen = (a, b) => ((b - a) / 360) * 2 * Math.PI * R;
   const trackLen = SEGS.reduce((n, [a, b]) => n + segLen(a, b), 0);
 
-  // #### Explanation: the fill walks the same segments clockwise from the top
-  // gap's right edge, so the arc stays proportional to the reading even though
-  // the track is broken in two — a single dasharray over one path could not skip
-  // the bottom gap.
+  // #### Explanation: the fill is anchored at 12 o'clock and grows COUNTER-
+  // clockwise (down the left side first), which is how the owner's reference
+  // reads a half-full ring: left dark, right pale. Growing clockwise from the
+  // top gap's right edge left the last 15 % of a nearly-full ring sitting at the
+  // top-left, so an 85 % battery looked like a ring that never closed — reported
+  // as "I circle red, is should full green". A single dasharray over one path
+  // cannot skip the bottom gap, so the walk goes segment by segment.
   const fillSegs = [];
   {
     let left = (pct / 100) * trackLen;
-    for (const [a, b] of SEGS) {
+    for (const [a, b] of [...SEGS].reverse()) {
       if (left <= 0) break;
       const span = segLen(a, b);
       const take = Math.min(left, span);
-      fillSegs.push(segPath(a, a + (take / span) * (b - a)));
+      fillSegs.push(segPathCCW(b, b - (take / span) * (b - a)));
       left -= take;
     }
   }
@@ -98,7 +106,11 @@ export default function DuoStatusIcon({
   // their angle is 180° (straight down) ± 10° and ± 31° — writing 90° there put
   // the row down the right-hand side, which is what "the dots are not right"
   // looked like on the device.
-  const dots = [-31, -10, 10, 31].map((a) => pt(R, toSvg(180 + a)));
+  // #### Explanation: listed left to right (+31° lands on the left of the arc)
+  // so the lit bars grow from the left the way a signal meter reads. Listing
+  // them the other way round lit the row from the right and left the first bar
+  // pale at three of four.
+  const dots = [31, 10, -10, -31].map((a) => pt(R, toSvg(180 + a)));
 
   return (
     <svg viewBox="0 0 100 100" className={className} role="img"
@@ -112,7 +124,7 @@ export default function DuoStatusIcon({
       <text x={cx} y="34.4" textAnchor="middle" fontSize="20" fontWeight="800" fill={fg}
         style={{ fontVariantNumeric: 'tabular-nums' }}>{hasBat ? Math.round(pct) : DASH}</text>
       {dots.map(([dx, dy], i) => (
-        <circle key={i} cx={dx.toFixed(2)} cy={dy.toFixed(2)} r="2.95" fill={i < activeBars ? sigColor : track} />
+        <circle key={i} cx={dx.toFixed(2)} cy={dy.toFixed(2)} r="2.8" fill={i < activeBars ? sigColor : track} />
       ))}
       <path d={`M ${cx} ${wy} L ${q1X.toFixed(2)} ${q1Y.toFixed(2)} A 5.9 5.9 0 0 1 ${q2X.toFixed(2)} ${q2Y.toFixed(2)} Z`} fill={wLvl >= 1 ? fg : track} />
       <path d={`M ${w1sX.toFixed(2)} ${w1sY.toFixed(2)} A 10 10 0 0 1 ${w1eX.toFixed(2)} ${w1eY.toFixed(2)}`} fill="none" stroke={wLvl >= 2 ? fg : track} strokeWidth="3.5" strokeLinecap="round" />
