@@ -280,6 +280,21 @@ Rules the code enforces:
 - Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
   duplicate MAC, countdown).
 
+### Rail Wi-Fi glyph (1.3.20-r1)
+
+- **A lit glyph means the radio is ON, not that a signal was measured.** The rail
+  icon (`components/DuoStatusIcon.jsx`) drew its Wi-Fi arcs in the empty-track
+  colour whenever no station RSSI existed, so on this AP-only device the
+  indicator was invisible while Wi-Fi was working — the reading only appeared
+  while a client happened to report a signal.
+- `wifiIndicatorLevel(on, airplane, strength)` in `lib/wifiMetrics.js` now
+  decides: off or airplane → 0; a measured link → its 1–3 arc level; **on with
+  nothing measured → 3**, because an AP has no station signal of its own. The
+  glyph still dims to the track when Wi-Fi is actually off, and the rail button's
+  tooltip spells the state out (`Wi-Fi on` / `Wi-Fi off` / `Wi-Fi off (airplane)`).
+- `tools/test-wifi-indicator.mjs` pins the table; the build workflow runs it as a
+  gate next to the SIM and client tests.
+
 ### SIM slots (1.3.19-r1)
 
 - **One registration, so one signal.** The modem activates a single UIM session

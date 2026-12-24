@@ -11,6 +11,18 @@ export function wifiStrength(dbm) {
   return 1;
 }
 
+// The rail glyph is an on/off lamp with an optional strength reading. An AP has
+// no station signal of its own, so "on with nothing measured" must still draw a
+// full glyph: the radio is broadcasting, and an empty track would read as
+// "Wi-Fi off" while the dashboard says it is up.
+export function wifiIndicatorLevel(on, airplane, strength) {
+  if (!on || airplane) return 0;
+  if (typeof strength === 'number' && Number.isFinite(strength) && strength >= 1) {
+    return Math.min(3, Math.floor(strength));
+  }
+  return 3;
+}
+
 // AP signal/rate are per associated client, not properties of the AP itself.
 // In STA mode iwinfo info() describes this device's upstream link directly.
 // The vendor qcacld driver does not always set NL80211_STA_FLAG_AUTHORIZED in

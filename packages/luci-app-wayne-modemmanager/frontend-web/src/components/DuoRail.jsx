@@ -139,7 +139,7 @@ export default function DuoRail({ clock, v, dark = false, activePage, onNavigate
         <div className="text-[15px] font-extrabold tracking-tight tabular-nums text-[var(--duo-fg)]">{clock}</div>
         <button
           onClick={() => onNavigate('usage')}
-          title="Open Status & Data Usage"
+          title={`Wi-Fi ${airplane ? 'off (airplane)' : v?.wifi?.enabled === true ? 'on' : 'off'} · Open Status & Data Usage`}
           className="p-0.5 rounded-full hover:scale-105 active:scale-95 transition"
         >
           <DuoStatusIcon

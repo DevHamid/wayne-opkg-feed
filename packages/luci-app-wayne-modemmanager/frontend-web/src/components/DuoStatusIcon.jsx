@@ -2,6 +2,7 @@
 // backend could not provide draws as an empty track; no default percentage.
 import React from 'react';
 import { DASH } from '../lib/format';
+import { wifiIndicatorLevel } from '../lib/wifiMetrics';
 
 export const getTierColor = (pct, dark) => {
   if (typeof pct !== 'number' || !Number.isFinite(pct)) return dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,30,34,0.16)';
@@ -44,7 +45,11 @@ export default function DuoStatusIcon({
   const batColor = getTierColor(batPct, dark);
   const sigColor = getTierColor(signalPct, dark);
   const activeBars = airplane ? 0 : signalBars ?? 0;
-  const wLvl = wifiOn && !airplane ? wifiStrength : 0;
+  // #### Explanation: a lit glyph means the radio is ON, not that a signal was
+  // measured — an AP has no station RSSI of its own, and the previous rule drew
+  // an empty track whenever no client reported one, so the indicator vanished
+  // exactly when Wi-Fi was working.
+  const wLvl = wifiIndicatorLevel(wifiOn, airplane, wifiStrength);
 
   const wy = 66;
   const [w1sX, w1sY] = pt(17, -135, wy), [w1eX, w1eY] = pt(17, -45, wy);
