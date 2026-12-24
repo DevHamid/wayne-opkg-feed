@@ -111,9 +111,16 @@ APN values are limited to 100 ASCII letters, digits, `.`, `-`, or `_`. The older
 `wayne-modem.main.apn` field is not used by the live WAN configuration.
 
 The app CI builds the source payload, then packages both the 24.10 `.ipk` and
-25.12 `.apk`. The 25.12 job's first run failed because the pinned Alpine static
-apk tool URL returned 404; the workflow now pins `apk-tools-static-3.0.14-r0.apk`
-with SHA-256 `12b5f2bb235dd75c8589e957437b2939ae54315236fa7f03a908a5ce2cb95bcd`.
+25.12 `.apk`. The 25.12 job needs Alpine's static apk tool, and that pin goes
+stale every time Alpine rotates the version out of its directory (3.0.12 and
+3.0.14 both ended in HTTP 404 on this step). The workflow now pins
+`apk-tools-static-3.0.15-r0.apk` with SHA-256
+`3c82b5702b799eae126d4d4f5a794fa46e17d98d35512ef19f104593102994ca`.
+When it fails again: list
+`https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/` for the current
+`apk-tools-static-*` file, download it, check `sha256sum`, confirm it contains
+`sbin/apk.static` and that `./sbin/apk.static --version` prints the expected
+release, then update the URL and the digest in the SAME commit.
 The retry must pass before either package or the ROM can be called release-ready.
 
 Menu route: one sidebar row `admin/modem/wayne` (*Wayne Modem Manager*) that lands

@@ -362,8 +362,8 @@ jobs:
         run: |
           set -eu
           curl -fL --retry 3 -o "$RUNNER_TEMP/apk-static.apk" \
-            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.14-r0.apk
-          echo '12b5f2bb235dd75c8589e957437b2939ae54315236fa7f03a908a5ce2cb95bcd  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.15-r0.apk
+          echo '3c82b5702b799eae126d4d4f5a794fa46e17d98d35512ef19f104593102994ca  '"$RUNNER_TEMP/apk-static.apk" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/apk-static.apk" -C "$RUNNER_TEMP" sbin/apk.static
 
       - name: Download + unpack SDK
