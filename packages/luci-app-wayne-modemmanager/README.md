@@ -280,6 +280,20 @@ Rules the code enforces:
 - Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
   duplicate MAC, countdown).
 
+### Rail icon layout — number in the ring gap, dots below (1.3.22-r1)
+
+- The rail icon follows the device owner's reference complication: the battery
+  **percentage sits in the ring's top gap** (the 96° opening the arc leaves at
+  the top), the Wi-Fi glyph sits on the ring centre, and the **four signal dots
+  sit outside the ring** in a straight row under it.
+- The ring shrank (R 40 → 33, centre y 50 → 44) so the number and the dot row fit
+  the same 100×100 viewBox; the glyph's arcs scaled with it (r 17/27 → 11.5/18.5).
+- The separate pill under the icon is gone — it printed the same percentage twice
+  — and the icon grew from 42/50 px to 50/62 px so the digits stay legible.
+- A missing battery reading prints `—` in the gap and leaves the ring empty; the
+  dots stay data-driven (lit per cellular bar, tier-coloured) instead of copying
+  the reference's always-solid row.
+
 ### Rail Wi-Fi glyph and signal dots (1.3.21-r1)
 
 - **A lit glyph means the radio is ON, not that a signal was measured.** The rail

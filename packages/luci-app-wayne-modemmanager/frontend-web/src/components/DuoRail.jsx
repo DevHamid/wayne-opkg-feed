@@ -150,12 +150,12 @@ export default function DuoRail({ clock, v, dark = false, activePage, onNavigate
             wifiStrength={v?.wifi?.strength ?? 0}
             airplane={v?.airplane?.requested === true}
             dark={dark}
-            className="w-[42px] h-[42px] md:w-[50px] md:h-[50px]"
+            className="w-[50px] h-[50px] md:w-[62px] md:h-[62px]"
           />
         </button>
-        <div className="text-[10px] font-extrabold text-[#686d76] dark:text-gray-400 bg-black/[0.055] dark:bg-white/[0.07] px-2 py-0.5 rounded-full tabular-nums">
-          {batPct === null ? '—' : `${batPct}%`}
-        </div>
+        {/* #### Explanation: the battery percentage now lives in the ring's top
+            gap (DuoStatusIcon), so the old pill under the icon printed the same
+            number twice; the icon grew to keep the digits legible. */}
       </div>
 
       <nav className="flex flex-col items-center gap-1 w-full py-1.5 px-1 rounded-[26px] bg-black/[0.055] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.08] overflow-y-auto no-scrollbar">
