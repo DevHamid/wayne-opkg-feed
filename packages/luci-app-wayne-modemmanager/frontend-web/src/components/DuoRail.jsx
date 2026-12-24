@@ -154,7 +154,7 @@ export default function DuoRail({ clock, v, dark = false, activePage, onNavigate
           />
         </button>
         {/* #### Explanation: the battery percentage now lives in the ring's top
-            gap (DuoStatusIcon), so the old pill under the icon printed the same
+            gap (DuoStatusIcon), so the pill under the icon printed the same
             number twice; the icon grew to keep the digits legible. */}
       </div>
 

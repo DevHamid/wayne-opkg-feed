@@ -280,19 +280,28 @@ Rules the code enforces:
 - Pinned by `tools/test-clients.mjs` (join, lease-only row, null-not-zero,
   duplicate MAC, countdown).
 
-### Rail icon layout — number in the ring gap, dots below (1.3.22-r1)
+### Rail icon layout — measured off the owner's reference (1.3.23-r1)
 
-- The rail icon follows the device owner's reference complication: the battery
-  **percentage sits in the ring's top gap** (the 96° opening the arc leaves at
-  the top), the Wi-Fi glyph sits on the ring centre, and the **four signal dots
-  sit outside the ring** in a straight row under it.
-- The ring shrank (R 40 → 33, centre y 50 → 44) so the number and the dot row fit
-  the same 100×100 viewBox; the glyph's arcs scaled with it (r 17/27 → 11.5/18.5).
-- The separate pill under the icon is gone — it printed the same percentage twice
-  — and the icon grew from 42/50 px to 50/62 px so the digits stay legible.
-- A missing battery reading prints `—` in the gap and leaves the ring empty; the
-  dots stay data-driven (lit per cellular bar, tier-coloured) instead of copying
-  the reference's always-solid row.
+1.3.22 guessed the layout from screenshots and the owner rejected it ("worse").
+This version measures the reference image instead: the icon is segmented into
+connected components, the ring is circle-fitted (Kåsa) and the ink coverage is
+sampled by angle. Everything below is a measurement, converted to the 0–100
+viewBox, not an eyeball estimate.
+
+- Ring: **two arcs**, centre (50, 51), **R 28.9**, stroke **5.5** — gaps of 32°
+  at the top (the percentage) and 42° at the bottom (the dots). A single 264° arc
+  put the dots on the stroke and they read as merged with the ring.
+- Percentage: **font-size 20, baseline y 34.4**, so the cap height is 14.5 units
+  and the digits sit in the top gap instead of on the ring.
+- Wi-Fi glyph: origin y **61.3** (below the ring centre), inner arc **r 10**,
+  outer arc **r 17.4**, wedge **5.9**, stroke 3.5 — the reference's glyph is
+  bigger and lower than a glyph centred on the ring.
+- Dots: **r 2.95**, on the ring's radius, at **±10° and ±31° off straight down**,
+  inside the bottom gap. They stay data-driven (lit per cellular bar, tier
+  coloured); the reference's always-solid row is a rendering of full signal.
+- The rail icon is 50/62 px and the old percentage pill is gone — the number
+  lives in the icon, so the pill printed it twice.
+- Missing reading: `—` in the gap, empty track. No default number, no jitter.
 
 ### Rail Wi-Fi glyph and signal dots (1.3.21-r1)
 
