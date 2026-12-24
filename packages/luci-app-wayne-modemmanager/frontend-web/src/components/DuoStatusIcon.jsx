@@ -55,36 +55,28 @@ export default function DuoStatusIcon({
     const [x0, y0] = pt(R, toSvg(a)), [x1, y1] = pt(R, toSvg(b));
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   };
-  // same arc walked the other way (sweep 0), from the high angle down to the low
-  const segPathCCW = (hi, lo) => {
-    const [x0, y0] = pt(R, toSvg(hi)), [x1, y1] = pt(R, toSvg(lo));
-    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${hi - lo > 180 ? 1 : 0} 0 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
-  };
   const TRACK = SEGS.map(([a, b]) => segPath(a, b));
 
   const hasBat = typeof batPct === 'number' && Number.isFinite(batPct);
   const pct = hasBat ? Math.max(0, Math.min(100, batPct)) : 0;
-  const segLen = (a, b) => ((b - a) / 360) * 2 * Math.PI * R;
-  const trackLen = SEGS.reduce((n, [a, b]) => n + segLen(a, b), 0);
 
-  // #### Explanation: the fill is anchored at 12 o'clock and grows COUNTER-
-  // clockwise (down the left side first), which is how the owner's reference
-  // reads a half-full ring: left dark, right pale. Growing clockwise from the
-  // top gap's right edge left the last 15 % of a nearly-full ring sitting at the
-  // top-left, so an 85 % battery looked like a ring that never closed — reported
-  // as "I circle red, is should full green". A single dasharray over one path
-  // cannot skip the bottom gap, so the walk goes segment by segment.
+  // #### Explanation: the ring drains from the BOTTOM, symmetrically around the
+  // dot row — the owner's pick ("B for sure"). At 100 % the whole track is lit,
+  // and every lost percent widens the bottom gap by the same amount on both
+  // sides, so the top of the ring is solid at any level. Anchoring the fill at
+  // 12 o'clock instead forced the leftover percent to sit beside the number, and
+  // an 85 % battery then showed a pale notch at the top that read as a broken
+  // ring (circled twice on the phone, once on each side).
+  const gapHalf = GAP_BOT + ((1 - pct / 100) * (360 - 2 * GAP_TOP - 2 * GAP_BOT)) / 2;
+  const fillEnds = [[GAP_TOP, 180 - gapHalf], [180 + gapHalf, 360 - GAP_TOP]];
   const fillSegs = [];
-  {
-    let left = (pct / 100) * trackLen;
-    for (const [a, b] of [...SEGS].reverse()) {
-      if (left <= 0) break;
-      const span = segLen(a, b);
-      const take = Math.min(left, span);
-      fillSegs.push(segPathCCW(b, b - (take / span) * (b - a)));
-      left -= take;
-    }
-  }
+  SEGS.forEach(([a, b], i) => {
+    const s = Math.max(a, fillEnds[i][0]);
+    const e = Math.min(b, fillEnds[i][1]);
+    // #### Explanation: a zero-length arc with a round cap still paints a dot,
+    // so an empty ring has to draw nothing rather than a stub at the gap edge.
+    if (e - s > 0.6) fillSegs.push(segPath(s, e));
+  });
 
   const fg = dark ? '#f3f4f6' : '#2b2e34';
   const track = dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,30,34,0.16)';

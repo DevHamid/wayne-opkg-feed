@@ -303,6 +303,25 @@ viewBox, not an eyeball estimate.
   lives in the icon, so the pill printed it twice.
 - Missing reading: `—` in the gap, empty track. No default number, no jitter.
 
+### Ring drains from the bottom (1.3.25-r1)
+
+Both top-anchored walks were rejected on the phone — pale notch at the top-left
+in 1.3.23, at the top-right in 1.3.24 — because a ring that fills from 12 o'clock
+has to park the leftover percent beside the number, and at 85 % that gap reads as
+a broken ring. The owner picked the bottom-drain convention from a three-way
+render ("B for sure"):
+
+- `gapHalf = GAP_BOT + (1 - pct/100) * 102` — the visible track is 204°
+  (360 − 2×32 − 2×46);
+- the green is symmetric about 12 o'clock: `[32, 180 - gapHalf]` on the right and
+  `[180 + gapHalf, 328]` on the left. At 100 % the whole track is lit, at 85 %
+  each side keeps 87°, at 50 % 51°, at 0 % nothing is drawn;
+- no pale arc appears on the ring at any level — every lost percent widens the
+  bottom gap around the four dots, which is what "the green should decrease bit
+  by bit" means;
+- an arc shorter than 0.6° is skipped: a zero-length arc with a round cap still
+  paints a dot.
+
 ### Ring fill direction and dot clearance (1.3.24-r1)
 
 Two defects the owner circled on a screenshot of 1.3.23-r1 on the phone.
