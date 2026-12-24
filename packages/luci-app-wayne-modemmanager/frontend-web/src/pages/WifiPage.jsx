@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import AreaChart from '../components/AreaChart';
 import { DASH, fmt, fmtDuration, fmtKbps, fmtMbps } from '../lib/format';
 import { wifiChartMetrics } from '../lib/wifiMetrics';
+import { htLabel } from '../lib/wifiLabel';
 
 const encLabel = (e) => {
   if (!e) return DASH;
@@ -25,6 +26,12 @@ export default function WifiPage({ v, onScan }) {
   const clients = dev?.clients;
   const chartMetrics = wifiChartMetrics(devices);
   const apMode = String(dev?.mode || '').toLowerCase() === 'master';
+  // #### Explanation: a Master interface has no link rate or signal of its own,
+  // so the card used to print one giant em dash under the title (read on device
+  // as two floating white lines). In AP mode the headline becomes the standard
+  // and channel width instead, and the sub-line says what is missing and why.
+  const linkRate = typeof dev?.bitrateKbps === 'number' && dev.bitrateKbps > 0 ? dev.bitrateKbps : null;
+  const linkHeadline = linkRate !== null ? fmtKbps(linkRate) : (htLabel(dev?.htmode) || DASH);
   const emptyMetricLabel = apMode
     ? 'iwinfo reports no authorized client signal/rate'
     : 'Driver reports no Wi-Fi link metrics';
@@ -67,10 +74,11 @@ export default function WifiPage({ v, onScan }) {
             <span className="text-[15px] font-extrabold">📶 Link</span>
             <span className="chip !bg-brandGreen/15 !text-brandGreen">{dev?.mode || DASH}</span>
           </div>
-          <div className="text-[2.1rem] font-black">{fmtKbps(dev?.bitrateKbps)}</div>
+          <div className="text-[2.1rem] font-black leading-tight">{linkHeadline}</div>
           <div className="text-[13.5px] font-bold text-[#686d76] mt-1 mb-3">
-            {dev?.signal === null || dev?.signal === undefined ? DASH : `${dev.signal} dBm`}
-            {dev?.quality !== null && dev?.quality !== undefined && dev?.qualityMax ? ` • ${dev.quality}/${dev.qualityMax} quality` : ''}
+            {dev?.signal !== null && dev?.signal !== undefined
+              ? `${dev.signal} dBm${dev?.quality !== null && dev?.quality !== undefined && dev?.qualityMax ? ` • ${dev.quality}/${dev.qualityMax} quality` : ''}`
+              : emptyMetricLabel}
           </div>
           <div className="flex flex-col gap-2">
             <div className="kv-row"><span>SSID</span><span className="font-extrabold">{dev?.ssid || DASH}</span></div>

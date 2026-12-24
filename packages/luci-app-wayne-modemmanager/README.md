@@ -205,3 +205,35 @@ Rules the code enforces:
 - ETA to empty is `charge_counter_mah / |current_ma|`; the percentage slope is
   only a fallback because capacity moves in 1 % steps.
 
+### Rendering rules added in 1.3.16-r1 (a design pass read off phone screenshots)
+
+- **A zero-length dash with a round cap still paints a dot.** Two stray dots sat
+  inside the Mobile Data donut because `strokeDasharray="0 289"` +
+  `strokeLinecap="round"` draws a dot, not nothing. Draw a ring segment only when
+  its length is at least 1.5 px (`ARC_MIN` in `HomePage.jsx`), and gate the hero
+  pill's battery arc the same way. Applies to any future `stroke-dasharray` arc.
+- **Dots must not share the ring's radius.** `DuoStatusIcon` drew the four signal
+  dots at `R = 40`, i.e. exactly on the battery ring, so they read as pagination
+  dots. They now sit at radius 31 with `r = 2.9`, clear of the ring stroke
+  (36.1 inner edge) and of the Wi-Fi glyph.
+- **An unlabelled dark circle reads as a camera hole.** The rail's top dot was a
+  fixed `#12151c`; it now reports the modem link (green registered/connected,
+  amber otherwise, grey with the radios off) with a `title`/`aria-label`.
+- **Never print a raw iwinfo token.** `NOHT` is the driver's "no 802.11n"; the
+  badge now runs it through `htLabel()` in `lib/wifiLabel.js`
+  ("802.11g", "802.11ac · 80 MHz") and unknown tokens fall back to `—`.
+  Pinned by `tools/test-wifi-labels.mjs` (CI gate).
+- **Both donut rings measure the same quota.** The inner (Wi-Fi) arc used to be
+  `cellArc * 0.62` — decoration. It is now `pctOf(wifiMonth, monthly_quota)`.
+- **An empty month gets words, not an empty box.** A 0 %-tall bar and "0 / 30 GB"
+  read as a rendering fault; the card now says "vnstat has no month total yet"
+  and the tile is dashed with "no month traffic yet".
+- **AP mode has no link rate, so do not headline a dash.** A Master interface
+  returns no `bitrate`/`signal`; the Link card headline is now the standard and
+  channel width and the sub-line states what iwinfo cannot report. The two
+  "floating white lines" on the device screenshot were that em dash pair.
+- **`fmtKbps` keeps kbit/s below 1000.** It used to label them `Mbps`, so a
+  540 kbit/s link printed "540 Mbps".
+- **Wi-Fi rail strength has one source**: `wifiStrength()` in `lib/wifiMetrics.js`
+  (0 is reserved for "Wi-Fi off"; a weak-but-linked station lights one arc).
+

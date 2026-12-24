@@ -1,6 +1,6 @@
 # Wayne Modem Manager — progress (plain language)
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-23_
 
 This is the everyday-language version of where the merged app stands.
 Technical detail lives in
@@ -35,8 +35,8 @@ ModemManager is written in Rust.
 | Automatic checks (menu/permissions, vendored files, page render) | **Done** — all green locally and in CI (run `49260893650`) |
 | Real data on the phone's Dashboard/Wi-Fi/Usage/Storage/System/Thermal screens | **Done in the code** — every screen reads the phone's own data; sample numbers are gone from the shipped screen |
 | Real paths from the phone's kernel wired in | **Done** — read on the phone 2026-12-14; no placeholder left in the Rust helper |
-| Built into an installable `.ipk` / `.apk` by CI | **Not yet** |
-| Installed and tested on the phone | **Not yet** |
+| Built into an installable `.ipk` / `.apk` by CI | **Done** — both lanes publish every version (currently 1.3.16-r1) |
+| Installed and tested on the phone | **Partly** — 1.3.15-r1 installed from the feed 2026-12-22; the 1.3.16-r1 design pass is built and green but not yet on the phone |
 
 So: the merge is finished in the repo, it still builds, and the Rust helper now
 reads the phone's real kernel files instead of guessed ones. Nothing has been
@@ -107,6 +107,36 @@ samples (about 84 seconds at the 1.4 s poll) and it stops there.
 
 Demo data now lives in one clearly named file that is dropped from the built
 screen, and while it is in use an amber banner says so.
+
+## 2026-12-23 — the design pass from the phone screenshots (1.3.16-r1)
+
+Seven screenshots came off the phone. Five were the dashboard; what they showed
+and what changed:
+
+| What you saw | What it was | Now |
+| --- | --- | --- |
+| Four dots sitting on the battery ring in the side rail, plus a black dot above the clock | the signal dots were drawn on the ring radius, so they read as page dots; the top dot was a fixed near-black circle that read as a camera hole | the dots sit inside the ring; the top dot is a link light — green registered/connected, amber otherwise, grey with the radios off |
+| Two dots floating inside the Mobile Data ring | a zero-length ring segment with a round cap still paints a dot | a ring segment is drawn only when there is something to show |
+| Wi-Fi card badge reading "NOHT", with a water-drop icon | "NOHT" is the driver's raw token for "no 802.11n"; the drop was a stand-in | the badge reads the standard and width ("802.11g", "802.11ac · 80 MHz") and the card uses a Wi-Fi icon |
+| A large empty box on the Wi-Fi card | the monthly bar was 0 % tall because there is no month counter yet | a dashed tile that says "no month traffic yet" |
+| "0 / 30 GB" with "—" for both arrows | the month total had no data behind it | the card says "vnstat has no month total yet — nothing counted this month" |
+| The Link card showing two white dashes under the title | the card printed a huge em dash because an access-point interface has no link rate or signal of its own | the headline is the standard and channel width, and the line under it says iwinfo reports no link rate for a Master interface |
+
+Deliberately not changed: the DHCP-leases page (the underlined "Reserve IP"
+button, the "-" IAID/DUID rows) is the stock LuCI page drawn by the shadcn
+theme, not this app. It needs a theme-side fix, not a dashboard change.
+
+Also fixed quietly: a link under 1000 kbit/s was printed as "Mbps", so a
+540 kbit/s link showed "540 Mbps"; and the rail's Wi-Fi strength now comes from
+one function (`lib/wifiMetrics.js`) so the rail and the charts cannot disagree.
+
+Every fix above was rendered in the dev shell and screenshotted, including the
+empty-month and access-point cases. Nothing is claimed for the phone: 1.3.16-r1
+is built, gated and published, and still needs one look on the device.
+
+If the phone still shows the old card titles ("Wi-Fi Signal", "Link Speed")
+after installing 1.3.16-r1, the browser is serving its cached copy of the old
+screen — hard-refresh before re-reading anything.
 
 ## Next steps, in order
 

@@ -55,9 +55,12 @@ export default function DuoStatusIcon({
     <svg viewBox="0 0 100 100" className={className}>
       <path d={arc} fill="none" stroke={track} strokeWidth="7.8" strokeLinecap="round" />
       <path d={arc} fill="none" stroke={batColor} strokeWidth="7.8" strokeLinecap="round" strokeDasharray={`${fillLen.toFixed(2)} ${maxLen + 10}`} />
-      {[117, 99, 81, 63].map((ang, i) => {
-        const [dx, dy] = pt(R, ang);
-        return <circle key={ang} cx={dx.toFixed(2)} cy={dy.toFixed(2)} r="3.9" fill={i < activeBars ? sigColor : track} />;
+      {/* #### Explanation: signal dots sit INSIDE the battery ring (radius 31 of
+          40, dot r 2.9) so the ring stroke and the dots never overlap. On the
+          ring radius they read as pagination dots belonging to the arc. */}
+      {[126, 108, 90, 72].map((ang, i) => {
+        const [dx, dy] = pt(31, ang);
+        return <circle key={ang} cx={dx.toFixed(2)} cy={dy.toFixed(2)} r="2.9" fill={i < activeBars ? sigColor : track} />;
       })}
       <path d={`M ${cx} ${wy} L ${q1X.toFixed(2)} ${q1Y.toFixed(2)} A 8.4 8.4 0 0 1 ${q2X.toFixed(2)} ${q2Y.toFixed(2)} Z`} fill={wLvl >= 1 ? fg : track} />
       <path d={`M ${w1sX.toFixed(2)} ${w1sY.toFixed(2)} A 17 17 0 0 1 ${w1eX.toFixed(2)} ${w1eY.toFixed(2)}`} fill="none" stroke={wLvl >= 2 ? fg : track} strokeWidth="6.2" strokeLinecap="round" />

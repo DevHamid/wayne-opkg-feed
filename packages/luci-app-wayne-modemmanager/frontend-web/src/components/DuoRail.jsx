@@ -89,13 +89,27 @@ export function ModemNavbarSection({ hostname, activePage, onNavigate }) {
 
 export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) {
   const batPct = v?.bat?.pct ?? null;
+  // #### Explanation: the rail's top dot used to be a fixed near-black circle
+  // with a grey ring, which read as a phone camera punch-hole. It now reports
+  // the modem link: green registered/connected, amber otherwise, grey with the
+  // radios off (airplane) or no reading yet.
+  const airplane = v?.airplane?.requested === true;
+  const cellState = typeof v?.cell?.state === 'string' ? v.cell.state : '';
+  const linkTone = airplane
+    ? 'bg-[#9aa0a6] ring-[#9aa0a6]/25'
+    : /connect|regist|search/i.test(cellState)
+      ? 'bg-brandGreen ring-brandGreen/25'
+      : cellState
+        ? 'bg-brandAmber ring-brandAmber/25'
+        : 'bg-[#9aa0a6] ring-[#9aa0a6]/25';
+  const linkTitle = airplane ? 'Airplane mode: radios off' : `Modem: ${cellState || 'no reading yet'}`;
   return (
     <aside
       className="fixed top-2.5 right-2 bottom-2.5 w-[60px] md:top-4 md:right-4 md:bottom-4 md:w-[82px] z-50 flex flex-col items-center justify-between py-2.5 px-1 md:py-3 md:px-2 rounded-[28px] md:rounded-[36px] bg-white/70 dark:bg-[#16191f]/75 border border-white/95 dark:border-white/15 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(25,28,22,0.16)]"
       aria-label={`${hostname}'s Modem Persistent Navigation`}
     >
       <div className="flex flex-col items-center gap-1 w-full">
-        <div className="w-3.5 h-3.5 rounded-full bg-[#12151c] ring-2 ring-gray-500/20" />
+        <div className={`w-3.5 h-3.5 rounded-full ring-2 ${linkTone}`} title={linkTitle} aria-label={linkTitle} role="img" />
         <div className="text-[15px] font-extrabold tracking-tight tabular-nums text-[var(--duo-fg)]">{clock}</div>
         <button
           onClick={() => onNavigate('usage')}
@@ -118,9 +132,9 @@ export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) 
       </div>
 
       <nav className="flex flex-col items-center gap-1 w-full py-1.5 px-1 rounded-[26px] bg-black/[0.055] dark:bg-white/[0.07] border border-black/[0.06] dark:border-white/[0.08] overflow-y-auto no-scrollbar">
-        <div className="hidden md:block text-[8px] font-black uppercase tracking-wider text-center text-[#686d76] dark:text-gray-400 px-1 pb-0.5 truncate w-full">
-          {hostname}
-        </div>
+        {/* #### Explanation: the hostname used to repeat here AND in the bottom
+            brand pill (same string, uppercased twice). The header already names
+            the device, so the rail keeps only the brand. */}
         {NAV_ITEMS.map((item) => {
           const active = activePage === item.id;
           return (
@@ -155,7 +169,7 @@ export default function DuoRail({ clock, v, activePage, onNavigate, hostname }) 
         </button>
       </nav>
 
-      <div className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#686d76] dark:text-gray-400 px-2 py-0.5 rounded-full bg-black/[0.055] dark:bg-white/[0.07]">
+      <div className="mt-1 px-2.5 py-1 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider text-[#686d76] dark:text-gray-400 bg-black/[0.055] dark:bg-white/[0.07]">
         wayne
       </div>
     </aside>

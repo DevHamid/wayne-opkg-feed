@@ -3,7 +3,8 @@
 import React from 'react';
 import HeroArc from '../components/HeroArc';
 import { getTierColor, getTierLabel } from '../components/DuoStatusIcon';
-import { DASH, fmt, fmtBytes, fmtDuration, fmtTemp, fmtEta, pctOf } from '../lib/format';
+import { DASH, fmt, fmtBytes, fmtDuration, fmtKbps, fmtTemp, fmtEta, pctOf } from '../lib/format';
+import { htLabel } from '../lib/wifiLabel';
 
 export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, flash, onSim, onPower, busy }) {
   const { bat, signal, cell, wifi, usage, mem } = v;
@@ -73,9 +74,20 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
   const cellUsed = cellMonth ? (cellMonth.rx_bytes || 0) + (cellMonth.tx_bytes || 0) : null;
   const wifiTotal = wifiMonth ? (wifiMonth.rx_bytes || 0) + (wifiMonth.tx_bytes || 0) : null;
   const quotaFrac = typeof quotaPct === 'number' ? Math.max(0, Math.min(100, quotaPct)) : 0;
-  const cellArc = (quotaFrac / 100) * 289;
-  const wifiArc = quotaPct === null ? 0 : Math.max(0, Math.min(289, cellArc * 0.62));
+  // #### Explanation: both rings measure against the SAME monthly quota — the
+  // outer ring is cellular, the inner ring is Wi-Fi — instead of the inner arc
+  // being a fixed 62% of the outer one (which was decoration, not a reading).
+  const quotaBytes = typeof quota?.monthly_gb === 'number' && quota.monthly_gb > 0 ? quota.monthly_gb * 1e9 : null;
+  const cellShare = quotaPct !== null ? quotaFrac : pctOf(cellUsed, quotaBytes);
+  const wifiShareOfQuota = pctOf(wifiTotal, quotaBytes);
+  const arcLen = (share, radius) => (share === null ? 0 : (Math.max(0, Math.min(100, share)) / 100) * 2 * Math.PI * radius);
+  const cellArc = arcLen(cellShare, 46);
+  const wifiArc = arcLen(wifiShareOfQuota, 31);
   const wifiShare = pctOf(wifiMonth?.rx_bytes, (wifiMonth?.rx_bytes || 0) + (wifiMonth?.tx_bytes || 0));
+  // #### Explanation: a 0-length dash with strokeLinecap="round" still paints a
+  // dot, so an empty month drew two stray bullets inside the ring.
+  const ARC_MIN = 1.5;
+  const monthUnknown = cellMonth === null && wifiMonth === null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,7 +101,12 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
           <button onClick={() => onNavigate('usage')} className="absolute left-1/2 top-[22.75cqw] -translate-x-1/2 -translate-y-1/2 h-[14.5cqw] px-[4.5cqw] inline-flex items-center gap-[3.6cqw] whitespace-nowrap rounded-full bg-white/90 dark:bg-[#1e222b]/90 shadow-md">
             <svg viewBox="0 0 100 100" className="size-[7.8cqw]" fill="none" strokeLinecap="round">
               <path d="M24.7 82.8A40 40 0 1 1 75.3 82.8" stroke="var(--duo-track)" strokeWidth="9" />
-              <path d="M24.7 82.8A40 40 0 1 1 75.3 82.8" stroke={getTierColor(bat.pct, dark)} strokeWidth="9" pathLength="100" strokeDasharray={`${bat.pct === null ? 0 : Math.max(0, Math.min(100, bat.pct))} 110`} />
+              {/* #### Explanation: a 0-length dash with a round cap still paints a
+                  dot, which reads as a stray bullet inside the ring. Draw the
+                  battery arc only when there is a percentage to show. */}
+              {bat.pct !== null && bat.pct > 0 && (
+                <path d="M24.7 82.8A40 40 0 1 1 75.3 82.8" stroke={getTierColor(bat.pct, dark)} strokeWidth="9" pathLength="100" strokeDasharray={`${Math.max(0, Math.min(100, bat.pct))} 110`} />
+              )}
               <g stroke={wifi.enabled ? 'var(--duo-fg)' : 'var(--duo-track)'} strokeWidth="7">
                 <path d="M50 65h.1" strokeWidth="10" /><path d="M39 54Q50 44 61 54" /><path d="M29 43Q50 24 71 43" />
               </g>
@@ -165,7 +182,7 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="glass-card md:col-span-2 lg:col-span-3 cursor-pointer" onClick={() => onNavigate('cellular')}>
           <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="text-[15px] font-extrabold"><span className="text-brandGreen">📶</span> Cellular Network</span>
+            <span className="text-[15px] font-extrabold"><span className="text-brandGreen">📡</span> Cellular Network</span>
             <span className="chip !bg-brandGreen/15 !text-brandGreen">{airplane ? 'Offline' : signal.source === 'qmicli_nas' ? 'QMI NAS read' : signal.source || DASH}</span>
           </div>
           <div className="flex items-center justify-between flex-wrap gap-3.5">
@@ -188,22 +205,48 @@ export default function HomePage({ v, dark, onNavigate, onAirplane, onFlash, fla
           <div className="relative flex items-center justify-center h-[124px]">
             <svg width="116" height="116" viewBox="0 0 120 120">
               <circle cx="60" cy="60" r="46" fill="none" className="stroke-black/[0.06] dark:stroke-white/[0.08]" strokeWidth="14" />
-              <circle cx="60" cy="60" r="46" fill="none" stroke="#ff3b5c" strokeWidth="14" strokeDasharray={`${cellArc} 289`} strokeLinecap="round" transform="rotate(-90 60 60)" />
-              <circle cx="60" cy="60" r="31" fill="none" stroke="#32a8ff" strokeWidth="10" strokeDasharray={`${wifiArc} 195`} strokeLinecap="round" transform="rotate(-90 60 60)" />
+              <circle cx="60" cy="60" r="31" fill="none" className="stroke-black/[0.06] dark:stroke-white/[0.08]" strokeWidth="10" />
+              {cellArc >= ARC_MIN && (
+                <circle cx="60" cy="60" r="46" fill="none" stroke="#ff3b5c" strokeWidth="14" strokeDasharray={`${cellArc.toFixed(1)} 289`} strokeLinecap="round" transform="rotate(-90 60 60)" />
+              )}
+              {wifiArc >= ARC_MIN && (
+                <circle cx="60" cy="60" r="31" fill="none" stroke="#32a8ff" strokeWidth="10" strokeDasharray={`${wifiArc.toFixed(1)} 195`} strokeLinecap="round" transform="rotate(-90 60 60)" />
+              )}
             </svg>
-            <div className="absolute text-center"><div className="text-xl font-black">{quota?.used_gb === undefined ? DASH : fmt(quota.used_gb, 2)}</div><div className="text-[11px] font-bold text-[#686d76]">GB / {fmt(quota?.monthly_gb, 0)} GB</div></div>
+            <div className="absolute text-center">
+              <div className="text-xl font-black">{quota?.used_gb === undefined || quota?.used_gb === null ? DASH : fmt(quota.used_gb, 2)}</div>
+              <div className="text-[11px] font-bold text-[#686d76]">GB / {fmt(quota?.monthly_gb, 0)} GB</div>
+            </div>
           </div>
-          <div className="flex justify-between text-xs font-bold mt-1.5"><span className="text-brandPink">↓ {fmtBytes(cellMonth?.rx_bytes)}</span><span className="text-brandBlue">↑ {fmtBytes(cellMonth?.tx_bytes)}</span></div>
+          {monthUnknown ? (
+            <p className="text-[11.5px] font-bold text-[#989da6] text-center mt-1.5">vnstat has no month total yet — nothing counted this month</p>
+          ) : (
+            <div className="flex justify-between text-xs font-bold mt-1.5"><span className="text-brandPink">↓ {fmtBytes(cellMonth?.rx_bytes)}</span><span className="text-brandBlue">↑ {fmtBytes(cellMonth?.tx_bytes)}</span></div>
+          )}
         </div>
 
         <div className="glass-card cursor-pointer" onClick={() => onNavigate('wifi')}>
-          <div className="flex items-center justify-between mb-3"><span className="text-[15px] font-extrabold"><span className="text-brandBlue">💧</span> Wi-Fi (month)</span><span className="chip !bg-brandBlue/15 !text-brandBlue">{dev?.htmode || (wifi.enabled === null ? DASH : wifi.enabled ? 'on' : 'off')}</span></div>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[15px] font-extrabold"><span className="text-brandBlue">📶</span> Wi-Fi (month)</span>
+            <span className="chip !bg-brandBlue/15 !text-brandBlue">{dev?.htmode ? (htLabel(dev.htmode) || DASH) : (wifi.enabled === null ? DASH : wifi.enabled ? 'on' : 'off')}</span>
+          </div>
           <div className="flex items-center justify-around gap-3 h-[124px]">
-            <div className="w-[78px] h-[108px] rounded-t-[14px] rounded-b-[22px] border-2 border-black/10 dark:border-white/10 bg-black/[0.055] dark:bg-white/[0.07] overflow-hidden flex items-end">
-              <div className="w-full bg-gradient-to-b from-brandBlue/80 to-brandGreen/85 rounded-t-lg rounded-b-[18px]" style={{ height: `${wifiShare === null ? 0 : Math.max(2, Math.min(100, wifiShare))}%` }} />
-            </div>
+            {wifiShare === null ? (
+              <div className="w-[78px] h-[108px] rounded-[18px] border-2 border-dashed border-black/10 dark:border-white/10 grid place-items-center text-[10px] font-bold text-center text-[#989da6] px-2 leading-tight">
+                no month traffic yet
+              </div>
+            ) : (
+              <div className="w-[78px] h-[108px] rounded-t-[14px] rounded-b-[22px] border-2 border-black/10 dark:border-white/10 bg-black/[0.055] dark:bg-white/[0.07] overflow-hidden flex items-end">
+                <div className="w-full bg-gradient-to-b from-brandBlue/80 to-brandGreen/85 rounded-t-lg rounded-b-[18px]" style={{ height: `${Math.max(2, Math.min(100, wifiShare))}%` }} />
+              </div>
+            )}
             <div className="flex flex-col gap-2">
-              <div><div className="text-2xl font-black">{fmtBytes(wifiTotal)}</div><div className="text-xs font-bold text-[#686d76]">{dev?.band || DASH} • {dev?.bitrateKbps === null || dev?.bitrateKbps === undefined ? DASH : `${fmt(dev.bitrateKbps / 1000, 0)} Mbps`}</div></div>
+              <div>
+                <div className="text-2xl font-black">{fmtBytes(wifiTotal)}</div>
+                <div className="text-xs font-bold text-[#686d76]">
+                  {dev?.band || DASH} • {dev?.bitrateKbps === null || dev?.bitrateKbps === undefined ? (htLabel(dev?.htmode) || DASH) : fmtKbps(dev.bitrateKbps)}
+                </div>
+              </div>
               <div className="chip w-fit">SSID: {dev?.ssid || DASH}</div>
             </div>
           </div>

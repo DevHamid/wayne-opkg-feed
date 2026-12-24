@@ -14,3 +14,13 @@ The Wayne dashboard's Cellular tab previously showed the current APN read-only. 
 - No device APN was changed in this work; hardware/runtime validation remains pending.
 
 Next: rerun the feed workflow, verify both package artifacts and installation on a confirmed Wayne image before claiming end-to-end APN validation.
+
+## 2026-12-23 — design fixes from the phone screenshots (1.3.16-r1)
+
+Seven screenshots off the phone; five were the dashboard. Fixed: signal dots were drawn on the battery ring (they read as page dots) and the rail's top dot was an unlabelled black circle (read as a camera hole); two stray dots sat inside the Mobile Data donut (a zero-length round-capped arc paints a dot); the Wi-Fi card badge printed the raw driver token `NOHT` with a water-drop icon and an empty 0 %-tall box; an empty month read "0 / 30 GB" with "—" arrows; and the Link card headlined a giant em dash because an access-point interface has no link rate of its own.
+
+The DHCP-leases page with the underlined "Reserve IP" button is the stock LuCI page under the shadcn theme, not this app — it needs a theme-side fix and was left alone.
+
+Also corrected: a link under 1000 kbit/s was labelled Mbps (540 kbit/s printed "540 Mbps").
+
+Every fix was rendered and screenshotted in the dev shell, including the empty-month and access-point cases. Gates green locally: `check-page-acl.py` (19 methods), `check-vendored.py`, both page simulators, and the new `tools/test-wifi-labels.mjs`. 1.3.16-r1 is pushed; publication and one look on the device are the remaining steps.

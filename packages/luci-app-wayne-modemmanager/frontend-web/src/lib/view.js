@@ -3,6 +3,7 @@
 // the raw JSON, and they never see a default that looks like a measurement.
 import { num, pctOf } from './format';
 import { series, latest, pctPerMinute } from './series';
+import { wifiChartMetrics, wifiStrength } from './wifiMetrics';
 
 const bandOf = (mhz) => {
   const f = num(mhz);
@@ -176,16 +177,10 @@ export function buildView(t) {
       radios: Array.isArray(d?.wifi?.radios) ? d.wifi.radios : [],
       devices: Array.isArray(t.wifi?.devices) ? t.wifi.devices : [],
       scan: Array.isArray(t.wifi?.scan) ? t.wifi.scan : null,
-      // #### Explanation: bars from the station's real RSSI (the same -55/-67/-78
-      // thresholds the audited dashboard uses). null when no station is attached.
-      strength: (() => {
-        const s = num(t.wifi?.devices?.[0]?.signal);
-        if (s === null) return null;
-        if (s >= -55) return 3;
-        if (s >= -67) return 2;
-        if (s >= -78) return 1;
-        return 0;
-      })(),
+      // #### Explanation: bars from the station's real RSSI. The thresholds live
+      // in lib/wifiMetrics so the rail and the charts cannot drift apart; a
+      // linked-but-weak station still lights one arc (0 is reserved for Wi-Fi off).
+      strength: wifiStrength(t.wifi?.devices?.[0]?.signal),
     },
 
     bt: {

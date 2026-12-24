@@ -78,11 +78,13 @@ export function fmtMbps(bytesPerSecond, digits = 2) {
   return (n * 8) / 1e6 >= 1 ? `${((n * 8) / 1e6).toFixed(digits)} Mbps` : `${((n * 8) / 1e3).toFixed(0)} kbps`;
 }
 
-/** iwinfo reports bitrates in kbit/s. */
+/** iwinfo reports bitrates in kbit/s. Below 1000 it stays kbit/s: a 540 kbit/s
+ *  link printed as "540 Mbps" (the pre-1.3.16 behaviour) overstates it 1000x. */
 export function fmtKbps(kbps, digits = 0) {
   const n = num(kbps);
   if (n === null) return DASH;
-  return n >= 1000 ? `${(n / 1000).toFixed(digits === 0 ? 0 : digits)} Mbps` : `${n.toFixed(0)} Mbps`;
+  if (n >= 1000) return `${(n / 1000).toFixed(digits === 0 ? 0 : digits)} Mbps`;
+  return `${n.toFixed(0)} kbps`;
 }
 
 export const fmtTemp = (c, digits = 1) => fmt(c, digits, '°C');
