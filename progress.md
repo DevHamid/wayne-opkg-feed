@@ -34,3 +34,12 @@ The stock page's "Reserve IP" button is not ported — it writes a dhcp host sec
 Also in this build: the Wi-Fi chart no longer samples the previous poll's assoclist (that is why cards sat on "collecting samples"), falls back to the negotiated PHY rate when the driver omits expected throughput, survives the vendor driver's missing AUTHORIZED flag, and reports which rate it used.
 
 Verified in the dev shell (named phone, unnamed phone, wired lease) and locally: ACL gate, vendor gate, both page simulators, `test-wifi-chart-metrics.mjs` (5 cases), `test-wifi-labels.mjs`, `test-clients.mjs`. 1.3.17-r1 is pushed for the CI build; nothing is claimed for the phone yet.
+
+## 2026-12-24 — Messages shortcut and month cards (1.3.18-r1)
+
+- Added a **Messages** shortcut between Wi-Fi and Battery on the right rail. It opens `luci-app-sms-manager` at `admin/modem/luci-app-sms-manager` using the MynaUI `chat-messages` glyph; it is a real LuCI link, so it uses `L.url()` when available.
+- Home's **Mobile Data (month)** and **Wi-Fi (month)** cards now fall back to the same `usage.cellular` / `usage.wifi` totals the Status page prints when vnstat has no `month` bucket. The quota ring derives its used share from those bytes, and the chip says **since boot** when the source is `/proc/net/dev`.
+- The Wi-Fi rail arcs now use the average associated-client RSSI in AP mode, and the status icon receives the theme's dark flag so its arcs and dots remain visible in dark mode.
+- Backend: when vnstat has days but no months entry, the newest day-bucket month is summed instead of returning a null month.
+
+Local gates: frontend build, `test-wifi-chart-metrics.mjs`, `test-clients.mjs`, `test-wifi-labels.mjs`, ACL, vendor, both page simulators, persistence toggle. Device verification still pending.

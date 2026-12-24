@@ -2179,13 +2179,13 @@ Slot [2]:\n\
     #[test]
     fn dhcp_lease_rows_keep_real_identity() {
         let row = parse_dhcp_lease("1800000000 a4:50:46:11:22:33 192.168.1.138 devhamid 01:aa:bb").unwrap();
-        assert_eq!(row["mac"], "a4:50:46:11:22:33");
-        assert_eq!(row["ip"], "192.168.1.138");
-        assert_eq!(row["hostname"], "devhamid");
+        assert_eq!(row["mac"].as_str(), Some("a4:50:46:11:22:33"));
+        assert_eq!(row["ip"].as_str(), Some("192.168.1.138"));
+        assert_eq!(row["hostname"].as_str(), Some("devhamid"));
         assert_eq!(row["expires"], 1800000000i64);
         let unnamed = parse_dhcp_lease("1800000000 3C:5A:B4:44:55:66 192.168.1.141 *").unwrap();
         assert!(unnamed["hostname"].is_null());
-        assert_eq!(unnamed["mac"], "3c:5a:b4:44:55:66");
+        assert_eq!(unnamed["mac"].as_str(), Some("3c:5a:b4:44:55:66"));
         assert!(parse_dhcp_lease("not a lease").is_none());
     }
 

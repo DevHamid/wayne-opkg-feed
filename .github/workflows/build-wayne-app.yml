@@ -95,6 +95,11 @@ jobs:
           for marker in set_radio_policy confirm-radio-policy "Keep band/mode after reboot"; do
             grep -qF "$marker" "$B" || { echo "::error::dist/app.js is missing persistence-toggle '$marker'"; exit 1; }
           done
+          # The Messages shortcut is a LuCI page, not a React tab; both its label
+          # and the SMS menu path must survive the build.
+          for marker in "Messages" "admin/modem/luci-app-sms-manager"; do
+            grep -qF "$marker" "$B" || { echo "::error::dist/app.js is missing SMS shortcut '$marker'"; exit 1; }
+          done
           echo "bundle $(wc -c < "$B") B carries the theme controls"
           # The SIM switch must keep its rollback: a slot whose USIM never
           # reports ready has to restore the previous primary GW instead of

@@ -176,6 +176,27 @@ the gate suite — `check-page-acl.py`, `check-vendored.py`, both page simulator
 `test-wifi-chart-metrics.mjs` (5 cases), `test-wifi-labels.mjs`,
 `test-clients.mjs`. Not verified on the phone.
 
+## 2026-12-24 — Messages shortcut and month cards that match Status (1.3.18-r1)
+
+- The right rail now has **Messages** between Wi-Fi and Battery. It opens the
+  existing `luci-app-sms-manager` page (`admin/modem/luci-app-sms-manager`) with
+  the MynaUI `chat-messages` glyph; it is an `<a>` because that page is a LuCI
+  view, not a React tab, and the URL goes through `L.url()` when LuCI provides it.
+- The Home **Mobile Data (month)** and **Wi-Fi (month)** cards use
+  `usage.month.*` first and fall back to the same `usage.cellular` / `usage.wifi`
+  totals the Status page prints. The quota ring derives its used share from those
+  bytes when vnstat has no month bucket, and the chip says **since boot** when
+  the source is `/proc/net/dev` rather than pretending it is a month.
+- The Wi-Fi rail arcs now use the same average client RSSI as the charts (AP
+  mode) instead of the Master interface's empty `signal`; the status icon gets
+  the theme's `dark` flag so its arcs and dots stay visible in dark mode.
+- Backend: when vnstat has daily buckets but no `months` entry, the current month
+  is summed from the newest year/month in `traffic.days`; a real `months` entry
+  still wins.
+
+Verified locally: frontend build, chart/client/label tests, ACL, vendor, both
+page simulators and the persistence gate. Not verified on the phone.
+
 ## Next steps, in order
 
 1. ~~Wire the Dashboard, Wi-Fi, Usage, Storage, System and Thermal screens to the

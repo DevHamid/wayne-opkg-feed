@@ -228,14 +228,33 @@ Rules the code enforces:
 - **An empty month gets words, not an empty box.** A 0 %-tall bar and "0 / 30 GB"
   read as a rendering fault; the card now says "vnstat has no month total yet"
   and the tile is dashed with "no month traffic yet".
-- **AP mode has no link rate, so do not headline a dash.** A Master interface
-  returns no `bitrate`/`signal`; the Link card headline is now the standard and
-  channel width and the sub-line states what iwinfo cannot report. The two
-  "floating white lines" on the device screenshot were that em dash pair.
+- **AP mode has no link rate, so use the client metrics.** A Master interface
+  returns no `bitrate`/`signal`; the Link card headline now uses the same client
+  expected throughput (or negotiated PHY rate when the driver omits `thr`) as the
+  chart, with a label that says which. The sub-line uses the average associated
+  client RSSI. The two "floating white lines" on the device screenshot were the
+  old em-dash pair.
 - **`fmtKbps` keeps kbit/s below 1000.** It used to label them `Mbps`, so a
   540 kbit/s link printed "540 Mbps".
 - **Wi-Fi rail strength has one source**: `wifiStrength()` in `lib/wifiMetrics.js`
-  (0 is reserved for "Wi-Fi off"; a weak-but-linked station lights one arc).
+  (0 is reserved for "Wi-Fi off"; a weak-but-linked station lights one arc). In
+  AP mode the value comes from the average associated-client RSSI, not the
+  Master interface's empty `signal`.
+
+### Home month cards and the Messages shortcut (1.3.18-r1)
+
+- **Month cards fall back to the same totals as Status.** `usage.month.*` wins
+  when vnstat has a month bucket; otherwise `usage.cellular` / `usage.wifi` are
+  used. The quota ring derives its used share from those bytes, and the chip
+  reads `since boot` when the source is `/proc/net/dev`. The backend also sums
+  the newest `traffic.days` month when vnstat has days but no `months` entry.
+- **Messages opens the SMS manager.** The right rail has a Messages item between
+  Wi-Fi and Battery, using the MynaUI `chat-messages` path. It is an `<a>` to
+  `admin/modem/luci-app-sms-manager` (via `L.url()` when available) because that
+  page is a LuCI view, not a React tab.
+- **Dark mode gets the dark flag.** `DuoRail` passes `dark` to `DuoStatusIcon`;
+  without it the arcs and signal dots were drawn in the light-theme colour on a
+  dark rail.
 
 ### Client list (1.3.17-r1)
 
