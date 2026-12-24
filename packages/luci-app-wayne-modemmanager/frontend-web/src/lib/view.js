@@ -4,6 +4,7 @@
 import { num, pctOf } from './format';
 import { series, latest, pctPerMinute } from './series';
 import { wifiChartMetrics, wifiStrength } from './wifiMetrics';
+import { mergeWifiClients } from './wifiClients';
 
 const bandOf = (mhz) => {
   const f = num(mhz);
@@ -182,6 +183,14 @@ export function buildView(t) {
       radios: Array.isArray(d?.wifi?.radios) ? d.wifi.radios : [],
       devices: Array.isArray(t.wifi?.devices) ? t.wifi.devices : [],
       scan: Array.isArray(t.wifi?.scan) ? t.wifi.scan : null,
+      // #### Explanation: join the radio view with the dnsmasq lease table. The
+      // backend reads /tmp/dhcp.leases into get_all.wifi.leases; iwinfo supplies
+      // the live signal/rate. A MAC known by only one side is still listed.
+      leases: Array.isArray(d?.wifi?.leases) ? d.wifi.leases : [],
+      clients: mergeWifiClients(
+        t.wifi?.devices?.[0]?.clients || [],
+        Array.isArray(d?.wifi?.leases) ? d.wifi.leases : [],
+      ),
       // #### Explanation: bars from the real link. A Master interface has no
       // signal of its own, so AP mode uses the average associated-client RSSI;
       // STA mode uses the station RSSI. The thresholds live in lib/wifiMetrics

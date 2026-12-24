@@ -32,15 +32,23 @@ export default function WifiPage({ v, onScan }) {
   const onRadio = rows.filter((r) => r.associated).length;
   const chartMetrics = wifiChartMetrics(devices);
   const apMode = String(dev?.mode || '').toLowerCase() === 'master';
-  // #### Explanation: a Master interface has no link rate or signal of its own,
-  // so the card used to print one giant em dash under the title (read on device
-  // as two floating white lines). In AP mode the headline becomes the standard
-  // and channel width instead, and the sub-line says what is missing and why.
-  const linkRate = typeof dev?.bitrateKbps === 'number' && dev.bitrateKbps > 0 ? dev.bitrateKbps : null;
+  const withLease = rows.filter((r) => r.ip !== null).length;
+  // #### Explanation: a Master interface has no bitrate or signal of its own.
+  // Use the same client metrics as the charts (expected throughput, or the
+  // negotiated rate when the driver omits thr) instead of printing a dash.
+  const linkRate = typeof dev?.bitrateKbps === 'number' && dev.bitrateKbps > 0
+    ? dev.bitrateKbps
+    : chartMetrics.expectedThroughputKbps;
   const linkHeadline = linkRate !== null ? fmtKbps(linkRate) : (htLabel(dev?.htmode) || DASH);
+  const linkSignal = typeof dev?.signal === 'number' && dev.signal < 0
+    ? dev.signal
+    : chartMetrics.signalDbm;
   const emptyMetricLabel = apMode
-    ? 'iwinfo reports no authorized client signal/rate'
+    ? 'iwinfo reports no associated client signal/rate'
     : 'Driver reports no Wi-Fi link metrics';
+  const rateLabel = apMode
+    ? chartMetrics.rateSource === 'client_rate' ? 'Client link speed' : 'Client expected throughput'
+    : 'STA link rate';
 
   const doScan = async () => {
     setScanning(true);
@@ -82,8 +90,8 @@ export default function WifiPage({ v, onScan }) {
           </div>
           <div className="text-[2.1rem] font-black leading-tight">{linkHeadline}</div>
           <div className="text-[13.5px] font-bold text-[#686d76] mt-1 mb-3">
-            {dev?.signal !== null && dev?.signal !== undefined
-              ? `${dev.signal} dBm${dev?.quality !== null && dev?.quality !== undefined && dev?.qualityMax ? ` • ${dev.quality}/${dev.qualityMax} quality` : ''}`
+            {linkSignal !== null
+              ? `${fmt(linkSignal, 0, 'dBm')}${apMode ? ' avg client signal' : ''}${dev?.quality !== null && dev?.quality !== undefined && dev?.qualityMax ? ` • ${dev.quality}/${dev.qualityMax} quality` : ''}`
               : emptyMetricLabel}
           </div>
           <div className="flex flex-col gap-2">
@@ -120,7 +128,7 @@ export default function WifiPage({ v, onScan }) {
         <div className="flex items-center justify-between mb-1">
           <span className="text-[15px] font-extrabold">👥 Clients</span>
           <span className="chip">
-            {rows.length ? `${onRadio} on Wi-Fi${rows.length > onRadio ? ` • ${rows.length} with a lease` : ''}` : DASH}
+            {rows.length ? `${onRadio} on Wi-Fi${withLease > onRadio ? ` • ${withLease} with a lease` : ''}` : DASH}
           </span>
         </div>
         <p className="text-[11px] font-bold text-[#8b9098] mb-3">
@@ -185,11 +193,11 @@ export default function WifiPage({ v, onScan }) {
           <AreaChart data={v.series.wifiRxBps} min={0} max={Math.max(1, v.latest.wifiRxBps || 0) * 2} color="#16b864" />
         </div>
         <div className="glass-card flex flex-col gap-2.5">
-          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Wi-Fi Signal {apMode ? '(authorized clients)' : '(STA link)'}</span><span className="text-[17px] font-black text-brandBlue">{fmt(v.latest.wifiSignal ?? chartMetrics.signalDbm, 0, 'dBm')}</span></div>
+          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">Wi-Fi Signal {apMode ? '(associated clients)' : '(STA link)'}</span><span className="text-[17px] font-black text-brandBlue">{fmt(v.latest.wifiSignal ?? chartMetrics.signalDbm, 0, 'dBm')}</span></div>
           <AreaChart data={v.series.wifiSignal} min={-95} max={-40} color="#32a8ff" emptyLabel={emptyMetricLabel} />
         </div>
         <div className="glass-card md:col-span-2 lg:col-span-1 flex flex-col gap-2.5">
-          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">{apMode ? 'Client expected throughput' : 'STA link rate'}</span><span className="text-[17px] font-black text-brandPurple">{fmtKbps(v.latest.wifiBitrate ?? chartMetrics.expectedThroughputKbps)}</span></div>
+          <div className="flex justify-between"><span className="text-sm font-bold text-[#686d76]">{rateLabel}</span><span className="text-[17px] font-black text-brandPurple">{fmtKbps(v.latest.wifiBitrate ?? chartMetrics.expectedThroughputKbps)}</span></div>
           <AreaChart data={v.series.wifiBitrate} min={0} max={Math.max(1, chartMetrics.expectedThroughputKbps || 0) * 1.2} color="#8b5cf6" emptyLabel={emptyMetricLabel} />
         </div>
       </div>
