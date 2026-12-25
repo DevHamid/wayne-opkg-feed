@@ -303,7 +303,35 @@ viewBox, not an eyeball estimate.
   lives in the icon, so the pill printed it twice.
 - Missing reading: `—` in the gap, empty track. No default number, no jitter.
 
-### Ring drains from the bottom (1.3.25-r1)
+### Icon ported to the owner's reference CSS (1.3.26-r1)
+
+1.3.24 and 1.3.25 both anchored the battery fill at 12 o'clock and only moved the
+pale remainder around; the owner's reference (the
+[iPhone-Duo-New-Status-Icon](https://github.com/ovoowovo1/iPhone-Duo-New-Status-Icon)
+CSS, plus five screenshots of its steps) settles it with a different anchor
+entirely. Every number below is a port of that 1em coordinate system into the
+component's 100-unit viewBox (1em = 100 units) and was checked against a render of
+the reference page:
+
+- ring: `R 46.5`, stroke `7`, one open arc of **240°** starting at **240°**
+  (bottom-left, 8 o'clock) with a **120° gap at the bottom** for the dots;
+- battery fill: grows **clockwise from that bottom-left end**, `240 + pct × 2.4`
+  degrees — a quarter battery lights the 8-to-10 o'clock band, half lights the
+  whole left side, 85 % leaves a sliver pale on the right, 100 % closes the ring.
+  At 85 % the component renders ink `236°→360°` and `0°→89°`, which is exactly the
+  reference render's own scan;
+- Wi-Fi glyph: concentric arcs of `R 30.5` and `R 17.9`, stroke `6.24`, spanning
+  ±39.1° and ±35° about 12 o'clock, both centred at `y 65.3`; the round line caps
+  are the reference's cap dots (`stroke/2 = 3.12`), and the wedge under them is a
+  rounded diamond `(50,54.4) (56.3,58.4) (50,64.3) (43.7,58.4)`;
+- signal dots: `r 5` at `x 26 / 42 / 58 / 74`, with the middle pair `5.5` units
+  lower — the row follows the ring's curve instead of cutting across the gap;
+- the percentage stays (the reference has no number): `fontSize 26`, baseline
+  `y 30`, inside the ring above the glyph;
+- the viewBox is now `0 0 100 104`, the reference's 1 : 1.04 box, and the rail
+  sizes the icon to match so the dot row is not squashed.
+
+### Ring drains from the bottom (1.3.25-r1) — superseded by 1.3.26-r1
 
 Both top-anchored walks were rejected on the phone — pale notch at the top-left
 in 1.3.23, at the top-right in 1.3.24 — because a ring that fills from 12 o'clock
@@ -322,7 +350,7 @@ render ("B for sure"):
 - an arc shorter than 0.6° is skipped: a zero-length arc with a round cap still
   paints a dot.
 
-### Ring fill direction and dot clearance (1.3.24-r1)
+### Ring fill direction and dot clearance (1.3.24-r1) — superseded by 1.3.26-r1
 
 Two defects the owner circled on a screenshot of 1.3.23-r1 on the phone.
 
