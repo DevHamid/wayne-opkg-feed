@@ -7,7 +7,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wayne-modemmanager
-PKG_VERSION:=1.3.27
+PKG_VERSION:=1.3.28
 PKG_RELEASE:=1
 PKG_MAINTAINER:=devhamid
 PKG_LICENSE:=MIT

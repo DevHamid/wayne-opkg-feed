@@ -47,11 +47,12 @@ export default function DuoStatusIcon({
   // #### Explanation: the percentage has to sit BETWEEN the two top ends, not
   // inside the ring — the owner's correction against 1.3.26, where the digits
   // floated in the middle of a closed top. So the track is split into a left run
-  // (240°→333°) and a right run (27°→120°); the slot is 27° a side because at
-  // rail size two digits still need a visible gap to the round caps, and the
-  // chord alone (24°) left them touching at 50 px.
+  // (240°→316°) and a right run (44°→120°). The slot is 44° a side, measured off
+  // the owner's own 74 % shot: there the digits reach ~10 px above the arc caps
+  // and the caps sit a further 20 px out, so the digits read as standing in the
+  // opening rather than squeezed between two stubs.
   const cx = 50, cy = 50, R = 46.5, strokeW = 7;
-  const ARC = 240, START = 240, GAP_TOP = 27, GAP_BOT = 60;
+  const ARC = 240, START = 240, GAP_TOP = 44, GAP_BOT = 60;
   const SEGS = [[START, 360 - GAP_TOP], [GAP_TOP, START + ARC - 360]];
   const rad = (d) => (d * Math.PI) / 180;
   // #### Explanation: 0° is 12 o'clock and the angle runs clockwise, so sin
@@ -111,7 +112,7 @@ export default function DuoStatusIcon({
       {FILL.filter(([a, b]) => b - a > 0.6).map(([a, b], i) => (
         <path key={`f${i}`} d={arcPath(R, a, b)} fill="none" stroke={batColor} strokeWidth={strokeW} strokeLinecap="round" />
       ))}
-      <text x={cx} y="29" textAnchor="middle" fontSize="25" fontWeight="800" fill={fg}
+      <text x={cx} y="27" textAnchor="middle" fontSize="28" fontWeight="800" fill={fg}
         style={{ fontVariantNumeric: 'tabular-nums' }}>{hasBat ? Math.round(pct) : DASH}</text>
       {DOTS.map(([dx, dy], i) => (
         <circle key={i} cx={dx} cy={dy} r="5" fill={i < activeBars ? sigColor : track} />

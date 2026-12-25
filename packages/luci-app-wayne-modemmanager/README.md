@@ -303,6 +303,16 @@ viewBox, not an eyeball estimate.
   lives in the icon, so the pill printed it twice.
 - Missing reading: `—` in the gap, empty track. No default number, no jitter.
 
+### Wider top slot, larger digits (1.3.28-r1)
+
+The owner's own 74 % shot puts the digits *standing in* the ring's opening, with
+the arc caps level with the digits' upper third and real daylight on both sides.
+1.3.27's 27° slot read as "squeezed between two stubs" by comparison, so the slot
+is now **44° a side** (`240°→316°` left, `44°→120°` right) and the percentage grew
+to `fontSize 28` on baseline `27`. The slot still has to keep the digits off the
+band at every height: the digit corners reach ~18° from 12 o'clock at the ring's
+inner radius, well inside 44°.
+
 ### Percentage in the top slot (1.3.27-r1)
 
 1.3.26 put the digits inside a ring whose top was closed, which the owner rejected
