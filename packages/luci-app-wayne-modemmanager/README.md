@@ -303,6 +303,22 @@ viewBox, not an eyeball estimate.
   lives in the icon, so the pill printed it twice.
 - Missing reading: `—` in the gap, empty track. No default number, no jitter.
 
+### Percentage in the top slot (1.3.27-r1)
+
+1.3.26 put the digits inside a ring whose top was closed, which the owner rejected
+against his mockup: the number belongs in a slot **between the two top ends**.
+The track is therefore split into a left run `240°→333°` and a right run
+`27°→120°` — 27° a side, because at rail size the digits need visible daylight
+from the round caps and the bare chord (24°) left them touching at 50 px — and
+the charge, still anchored at 240° and growing clockwise, is clipped to those two
+runs so it never paints across the slot. A fill step that crosses 12 o'clock
+stops at the slot's left edge and reappears at its right edge.
+
+Consequences at 85 %: the left run is fully lit, the right run is lit from 27° to
+84°, and the 36° between 84° and 120° stays pale — the same unfilled sliver the
+reference shows, now sitting next to the bottom gap instead of behind the digits.
+The percentage is `fontSize 25` on baseline `29`.
+
 ### Icon ported to the owner's reference CSS (1.3.26-r1)
 
 1.3.24 and 1.3.25 both anchored the battery fill at 12 o'clock and only moved the

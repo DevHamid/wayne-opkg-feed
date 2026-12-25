@@ -1,5 +1,5 @@
-// #### Explanation: ring = battery, the number sits inside the ring above the
-// Wi-Fi glyph, and the four signal dots ride the ring's bottom gap. Geometry is a
+// #### Explanation: ring = battery, the number sits in a slot cut between the
+// ring's two top ends, and the four signal dots ride the ring's bottom gap. Geometry is a
 // port of the owner's reference (the iPhone-Duo-New-Status-Icon CSS, whose 1em
 // coordinate system maps straight onto this 100-unit viewBox): ring R 46.5 with a
 // 7-unit stroke over 240° starting at the bottom-left, a 120° gap at the bottom
@@ -44,8 +44,15 @@ export default function DuoStatusIcon({
   // half lights the whole left side, 85 % leaves only a sliver pale on the right.
   // Anchoring the fill anywhere else (at 12 o'clock, or draining symmetrically
   // around the dots) put the pale remainder where the reference never shows it.
+  // #### Explanation: the percentage has to sit BETWEEN the two top ends, not
+  // inside the ring — the owner's correction against 1.3.26, where the digits
+  // floated in the middle of a closed top. So the track is split into a left run
+  // (240°→333°) and a right run (27°→120°); the slot is 27° a side because at
+  // rail size two digits still need a visible gap to the round caps, and the
+  // chord alone (24°) left them touching at 50 px.
   const cx = 50, cy = 50, R = 46.5, strokeW = 7;
-  const ARC = 240, START = 240;
+  const ARC = 240, START = 240, GAP_TOP = 27, GAP_BOT = 60;
+  const SEGS = [[START, 360 - GAP_TOP], [GAP_TOP, START + ARC - 360]];
   const rad = (d) => (d * Math.PI) / 180;
   // #### Explanation: 0° is 12 o'clock and the angle runs clockwise, so sin
   // drives x and minus-cos drives y.
@@ -54,15 +61,23 @@ export default function DuoStatusIcon({
     const [x0, y0] = pt(r, a, oy), [x1, y1] = pt(r, b, oy);
     return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
   };
-  const TRACK = arcPath(R, START, START + ARC);
+  const TRACK = SEGS.map(([a, b]) => arcPath(R, a, b));
 
   const hasBat = typeof batPct === 'number' && Number.isFinite(batPct);
   const pct = hasBat ? Math.max(0, Math.min(100, batPct)) : 0;
 
-  // #### Explanation: a zero-length arc with a round cap still paints a dot, so
-  // an empty ring has to draw nothing rather than a stub at the gap edge.
+  // #### Explanation: the charge runs from 240° clockwise and is then clipped to
+  // the two runs, so it never paints across the slot the digits live in — the
+  // step that crossed 12 o'clock simply stops at the slot's left edge and
+  // reappears at its right edge. A zero-length arc with a round cap still paints
+  // a dot, so an empty ring draws nothing rather than a stub at the gap edge.
   const sweep = (pct / 100) * ARC;
-  const FILL = sweep > 0.6 ? arcPath(R, START, START + sweep) : null;
+  const end = START + sweep;
+  const FILL = [];
+  if (sweep > 0.6) {
+    FILL.push([START, Math.min(end, 360 - GAP_TOP)]);
+    if (end > 360) FILL.push([GAP_TOP, Math.min(end - 360, START + ARC - 360)]);
+  }
 
   const fg = dark ? '#f3f4f6' : '#2b2e34';
   const track = dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,30,34,0.16)';
@@ -90,9 +105,13 @@ export default function DuoStatusIcon({
   return (
     <svg viewBox="0 0 100 104" className={className} role="img"
       aria-label={`Battery ${hasBat ? Math.round(pct) + '%' : DASH}, signal ${activeBars} of 4, Wi-Fi ${wifiOn && !airplane ? 'on' : 'off'}`}>
-      <path d={TRACK} fill="none" stroke={track} strokeWidth={strokeW} strokeLinecap="round" />
-      {FILL && <path d={FILL} fill="none" stroke={batColor} strokeWidth={strokeW} strokeLinecap="round" />}
-      <text x={cx} y="30" textAnchor="middle" fontSize="26" fontWeight="800" fill={fg}
+      {TRACK.map((d, i) => (
+        <path key={`t${i}`} d={d} fill="none" stroke={track} strokeWidth={strokeW} strokeLinecap="round" />
+      ))}
+      {FILL.filter(([a, b]) => b - a > 0.6).map(([a, b], i) => (
+        <path key={`f${i}`} d={arcPath(R, a, b)} fill="none" stroke={batColor} strokeWidth={strokeW} strokeLinecap="round" />
+      ))}
+      <text x={cx} y="29" textAnchor="middle" fontSize="25" fontWeight="800" fill={fg}
         style={{ fontVariantNumeric: 'tabular-nums' }}>{hasBat ? Math.round(pct) : DASH}</text>
       {DOTS.map(([dx, dy], i) => (
         <circle key={i} cx={dx} cy={dy} r="5" fill={i < activeBars ? sigColor : track} />
